@@ -1,0 +1,115 @@
+##Costa de Aramar ##
+
+## Veículos 
+
+/* Fiamma Automibili - FIAT */
+
+	° Fiamma Vitta (Uno) -> Compacto - 1994
+	° Fiamma Polia (Palio) -> Compacto	- 2001
+	° Fiamma Praemia (Premio) -> Sedans	- 1992
+	° Fiamma Sereno (Siena) -> Sedans	- 2000
+	° Fiamma Dardo (Tipo) -> Hatch Premium	- 1997
+	° Fiamma Granvia (Tempra) -> Sedan Luxo	- 1996
+	° Fiamma Furia (Coupé) -> Esportivos - 1995
+
+/* Guará Motors - Chevrolet */
+
+	° Guará Brisa (Corsa) -> Compacto - 1999
+	° Guará Clássico (Classic) -> Sedan - 2003
+	° Guará Nexus (Kadett) -> Hatch Premium - 1992
+	° Guará Astrikos (Astra) -> Hatch Premium - 1998
+	° Guará Supremo (Omega) -> Sedan Luxo - 1996
+	° Guará Tempest (Calibra) -> Esportivos - 1995
+	° Guará Vektor RS (Vectra GSI) -> Esportivos - 1994
+	° Guará Imperador (Opala) -> Clássico - 1985
+	
+/* Volker Motoren - Volkswagen */
+
+	° Volker Foot (Gol) -> Compacto - 2002
+	° Volker Tuli (Polo Classic) -> Sedan - 1999
+	° Volker Vertice (Logus) -> Sedan - 1996
+	° Volker Monarca (Passat) -> Sedan Luxo - 2000
+	° Volker Sprint GTE (Golf GTI) -> Esportivos - 1994
+	° Volker Crisolina (Fusca) -> Clássico - 1975
+	° Volker Cargo (Kombi) -> Clássico - 1980
+
+/* Norland Automibili - Ford */
+
+	° Norland Kabo (Ka) -> Compacto - 1998
+	° Norland Flor (Fiesta) -> Compacto - 2000
+	° Norland Convoy (Escort) -> Hatch Premium - 1995
+	° Norland Axis (Focus Sedan) -> Sedã Luxo - 2004
+
+/* Rivelle Véhicules - Renault */
+
+	° Rivelle Lino (Clio) -> Compactos - 2000
+
+/* Bellier Voitures - Peugeot */
+
+	° Bellier Mini (Supermini) -> Compactos - 1992
+	° Bellier 67 (106) -> Compactos - 1997
+	° Bellier Elan (306) -> Hatch Premium - 1999
+
+/* Cuguar Sport - Puma */
+
+/* Austrino Automoveis - Bianco */
+
+	° Austrino Cuguar (Puma) -> Classicos - 1984
+	° Austrino Boreal S (Bianco S) -> Clássicos - 1975
+	° Austrino Lobia (Lobini H1) -> Esportivos - 2003
+
+
+
+/* Compactos */
+
+Chevrolet Corsa ->
+Fiat Uno ->
+Fiat Palio ->
+Volkswagen Gol ->
+Ford Fiesta ->
+Ford Ka ->
+Renault Clio ->
+Peugeot 106 ->
+
+/* Sedans */
+
+Chevrolet Classic ->
+Volkswagen Polo Classic ->
+Volkswagen Logus ->
+Fiat Prêmio ->
+Fiat Siena ->
+
+/* Hatches Premium */
+
+Chevrolet Astra ->
+Chevrolet Kadett ->
+Ford Escort ->
+Fiat Tipo ->
+Peugeot 306 ->
+
+/* Sedans de Luxo */
+
+Chevrolet Omega ->
+Volkswagen Passat ->
+Ford Focus Sedan ->
+Fiat Tempra ->
+
+/* Esportivos */
+
+Chevrolet Tigra ->
+Chevrolet Vectra GSI ->
+Chevrolet Calibra ->
+Volkswagen Golf GTI ->
+Fiat Coupe -> 
+Lobini H1 ->
+
+/* Clássicos */
+
+Puma GT ->
+Volkswagen Fusca ->
+Gurgel Supermini ->
+Chevrolet Opala ->
+Bianco S ->
+Volkswagen Kombi ->
+
+

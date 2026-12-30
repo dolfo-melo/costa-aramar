@@ -1,0 +1,6 @@
+{
+  "name": "Mancos e Furiosos",
+  "description": "Protótipo 3D de corrida em mundo aberto na região fictícia de Costa de Aramar, com 40 veículos balanceados, postos de combustível com reparo e nitro, danos veiculares, tráfego ampliado e perseguições policiais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
