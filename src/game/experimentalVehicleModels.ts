@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CarRig } from './carMesh';
+import { configureGLBLighting } from './glbVehicleLighting';
 import type { VehicleSpec } from './vehiclesData';
 
 // The two Meshy exports are single textured meshes, facing -X.
@@ -16,6 +17,8 @@ type VisualState = {
   model: THREE.Group | null;
   generation: number;
   originalLampAnchors: CarRig['rearLampAnchors'];
+  originalFrontAnchors: CarRig['frontLampAnchors'];
+  disposeLighting?: () => void;
 };
 
 const visuals = new WeakMap<CarRig, VisualState>();
@@ -91,9 +94,13 @@ export function normalizeExperimentalModel(scene: THREE.Group, length: number): 
 
 function showProcedural(rig: CarRig, state: VisualState): void {
   state.model?.removeFromParent();
+  state.disposeLighting?.();
+  state.disposeLighting = undefined;
   state.model = null;
   state.proceduralBody.visible = true;
   rig.rearLampAnchors = state.originalLampAnchors;
+  rig.frontLampAnchors = state.originalFrontAnchors;
+  if (rig.headlightBeamMesh) rig.headlightBeamMesh.position.z = rig.halfLength;
   rig.neonLightMesh?.scale.set(1, 1, 1);
   rig.wheelFrontL.visible = true;
   rig.wheelFrontR.visible = true;
@@ -116,7 +123,7 @@ export function setExperimentalVehicleVisual(rig: CarRig, spec: VehicleSpec, ena
     // Preserve child transforms and their animation/visibility inside a single switchable group.
     proceduralBody.add(...rig.bodyTilt.children.slice());
     rig.bodyTilt.add(proceduralBody);
-    state = { proceduralBody, model: null, generation: 0, originalLampAnchors: rig.rearLampAnchors };
+    state = { proceduralBody, model: null, generation: 0, originalLampAnchors: rig.rearLampAnchors, originalFrontAnchors: rig.frontLampAnchors };
     visuals.set(rig, state);
   }
   if (state.model) return;
@@ -127,17 +134,13 @@ export function setExperimentalVehicleVisual(rig: CarRig, spec: VehicleSpec, ena
       if (visuals.get(rig) !== activeState || activeState.generation !== generation) return;
       const model = normalizeExperimentalModel(scene, spec.dimensions.length);
       activeState.model = model;
-      // Calibrated lens positions in the original Meshy coordinates (+X is the rear).
-      // Transform through exactly the same 1.25x normalization as the visible car.
-      const isBrisa = spec.id === 'guara-brisa';
-      const anchorX = isBrisa ? 0.882 : 0.913;
-      const anchorY = isBrisa ? 0.025 : -0.045;
-      const anchorZ = isBrisa ? 0.34 : 0.30;
-      model.updateMatrix();
-      rig.rearLampAnchors = [
-        new THREE.Vector3(anchorX, anchorY, -anchorZ).applyMatrix4(model.matrix),
-        new THREE.Vector3(anchorX, anchorY, anchorZ).applyMatrix4(model.matrix),
-      ];
+      const lighting = configureGLBLighting(model, rig, spec.id);
+      activeState.disposeLighting = lighting.dispose;
+      rig.frontLampAnchors = lighting.front;
+      rig.rearLampAnchors = lighting.rear;
+      if (rig.headlightBeamMesh) {
+        rig.headlightBeamMesh.position.z = (lighting.front[0].z + lighting.front[1].z) / 2;
+      }
       if (rig.neonLightMesh) {
         const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
         rig.neonLightMesh.scale.set(size.x / (rig.halfWidth * 2), size.z / (rig.halfLength * 2), 1);
@@ -161,6 +164,7 @@ export function detachExperimentalVehicleVisual(rig: CarRig): void {
   if (!state) return;
   state.generation++;
   state.model?.removeFromParent();
+  state.disposeLighting?.();
   visuals.delete(rig);
 }
 

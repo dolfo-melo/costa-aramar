@@ -12,11 +12,13 @@ export interface CarRig {
   brakeLightMat: THREE.MeshStandardMaterial;
   rearLampAnchors: [THREE.Vector3, THREE.Vector3]; // Lens centers in bodyTilt local space
   headlightMat: THREE.MeshStandardMaterial;
+  frontLampAnchors?: [THREE.Vector3, THREE.Vector3];
   neonLightMesh?: THREE.Mesh;
   nitroFlames?: THREE.Mesh[];
   policeBarRed?: THREE.MeshStandardMaterial;
   policeBarBlue?: THREE.MeshStandardMaterial;
   paintMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  visualNightFill?: number;
   headlightBeamMesh?: THREE.Mesh;
   headlightBeamMat?: THREE.MeshBasicMaterial;
   halfWidth: number;
@@ -1552,6 +1554,9 @@ export function buildCarMesh(
     const beamL = 34.0;
     const beamGeo = new THREE.PlaneGeometry(beamW, beamL);
     beamGeo.translate(0, beamL * 0.5, 0);
+    // Plane local +Y becomes world -Z when laid flat: flip the geometry
+    // so its bright origin starts at the bumper and the wash extends forward (+Z).
+    beamGeo.rotateZ(Math.PI);
     headlightBeamMesh = new THREE.Mesh(beamGeo, headlightBeamMat);
     headlightBeamMesh.rotation.x = -Math.PI / 2;
     headlightBeamMesh.position.set(0, 0.055, hl);

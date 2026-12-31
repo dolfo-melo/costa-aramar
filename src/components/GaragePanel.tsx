@@ -668,11 +668,11 @@ export function GaragePanel({
   );
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20">
+    <div className={`showroom-overlay pointer-events-none fixed inset-0 z-20 ${isSideLayout && !inspectMode ? 'showroom-side' : ''}`}>
       {/* Top Bar: spans open 3D area on side-layout, full width on portrait */}
       <div
         ref={headerRef}
-        className={`pointer-events-none fixed left-0 top-0 z-30 flex items-start justify-between gap-2 p-3 pt-safe md:p-5 ${
+        className={`showroom-header pointer-events-none fixed left-0 top-0 z-30 flex items-start justify-between gap-2 p-3 pt-safe md:p-5 ${
           isSideLayout && !inspectMode ? 'right-[336px] sm:right-[376px] lg:right-[416px]' : 'right-0'
         }`}
       >
@@ -706,7 +706,7 @@ export function GaragePanel({
       {/* Floating 3D Inspection Camera Toolbar */}
       <div
         ref={camBarRef}
-        className={`pointer-events-none fixed z-30 flex flex-col gap-1.5 ${
+        className={`showroom-camera pointer-events-none fixed z-30 flex flex-col gap-1.5 ${
           inspectMode
             ? 'inset-x-3 bottom-3 pb-safe items-center'
             : isSideLayout
@@ -739,7 +739,7 @@ export function GaragePanel({
           activePreset={activePreset}
           autoSpin={autoSpin}
           inspectMode={inspectMode}
-          compact={!isSideLayout}
+          compact={!isSideLayout || compactHeight}
           onSelectPreset={handleSelectPreset}
           onZoom={onZoom}
           onToggleAutoSpin={onToggleAutoSpin}
@@ -759,7 +759,7 @@ export function GaragePanel({
           ref={dockRef}
           className={
             isSideLayout
-              ? 'pointer-events-auto fixed bottom-3 right-3 top-3 z-30 flex w-[312px] flex-col rounded-xl border border-white/15 bg-[#0a0d12]/92 shadow-2xl backdrop-blur-md sm:w-[352px] lg:w-[392px]'
+              ? 'showroom-dock pointer-events-auto fixed bottom-3 right-3 top-3 z-30 flex w-[312px] flex-col rounded-xl border border-white/15 bg-[#0a0d12]/92 shadow-2xl backdrop-blur-md sm:w-[352px] lg:w-[392px]'
               : 'pointer-events-auto fixed inset-x-2.5 bottom-2.5 z-30 flex max-h-[42dvh] flex-col rounded-xl border border-white/15 bg-[#0a0d12]/94 pb-safe shadow-2xl backdrop-blur-md'
           }
         >

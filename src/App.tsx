@@ -22,6 +22,7 @@ import {
   Play,
   Radio as RadioIcon,
   RotateCcw,
+  ArrowDownToLine,
   ShieldAlert,
   SkipBack,
   SkipForward,
@@ -46,6 +47,7 @@ import { RacerChallengeModal } from './components/RacerChallengeModal';
 import { RadioModal } from './components/RadioModal';
 import { RallyPaceNoteHud } from './components/RallyPaceNoteHud';
 import { ScreenLoadingOverlay } from './components/ScreenLoadingOverlay';
+import { SplashScreen } from './components/SplashScreen';
 import { StarterSelectOverlay } from './components/StarterSelectOverlay';
 import { TouchControls, type TouchActionKey } from './components/TouchControls';
 import {
@@ -131,7 +133,8 @@ function getDeviceLayout(): DeviceLayout {
     window.matchMedia('(pointer: coarse)').matches ||
     (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
     'ontouchstart' in window;
-  const isTablet = Math.min(width, height) >= 600;
+  const mobileUA = typeof navigator !== 'undefined' && /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
+  const isTablet = Math.min(width, height) >= 600 && !mobileUA;
   return { width, height, isPortrait, isTablet, hasTouch };
 }
 
@@ -376,6 +379,10 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [showMobileStandings, setShowMobileStandings] = useState(false);
   const [showPhoneMenu, setShowPhoneMenu] = useState(false);
+  const [rearView, setRearView] = useState(false);
+  const [engineReady, setEngineReady] = useState(false);
+  const [phoneMenuTab, setPhoneMenuTab] = useState<'drive' | 'world' | 'audio'>('drive');
+  useEffect(() => { if (overlay !== 'none') setShowPhoneMenu(false); }, [overlay]);
   const [touchActive, setTouchActive] = useState<Record<TouchControlKey, boolean>>(EMPTY_TOUCH);
   const [device, setDevice] = useState<DeviceLayout>(() => getDeviceLayout());
   const [experimentalVehicleModels, setExperimentalVehicleModels] = useState(false);
@@ -413,11 +420,13 @@ export default function App() {
     targetMode: 'title' | 'freeroam' | 'garage';
     previewActive?: boolean;
     exitVenueKind?: VenueCutsceneKind;
+    startup?: boolean;
   } | null>({
     title: 'Mancos e Furiosos',
     subtitle: 'Costa de Aramar',
     tip: `Carregando 4 cidades, pista do aeroporto e ${VEHICLES.length} veículos nacionais.`,
     durationMs: 820,
+    startup: true,
     targetOverlay: 'title',
     targetMode: 'title',
   });
@@ -595,6 +604,8 @@ export default function App() {
       engineRef.current?.setTouchControl(key, false);
     });
     engineRef.current?.setTouchSteerAxis(null);
+    engineRef.current?.setRearView(false);
+    setRearView(false);
     setTouchActive(EMPTY_TOUCH);
   }, []);
 
@@ -619,9 +630,11 @@ export default function App() {
       if (document.hidden) releaseAllTouch();
     };
     window.addEventListener('blur', onBlur);
+    window.addEventListener('orientationchange', onBlur);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('blur', onBlur);
+      window.removeEventListener('orientationchange', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [releaseAllTouch]);
@@ -886,6 +899,7 @@ export default function App() {
     );
     engine.setPlayerVehicle(activeSpec, activeCfg);
     engineRef.current = engine;
+    setEngineReady(true);
 
     return () => {
       engine.dispose();
@@ -1343,7 +1357,8 @@ export default function App() {
     engineRef.current?.setGarageFraming(framing);
   }, []);
 
-  const isShowroomSideLayout = !device.isPortrait && device.width >= 640;
+  const isPhoneLandscape = !device.isTablet && !device.isPortrait;
+  const isShowroomSideLayout = !device.isPortrait && device.width >= 580;
   const isShowroomCompactHeight = device.height <= 500;
 
   const handlePreviewConfig = useCallback(
@@ -1477,13 +1492,13 @@ export default function App() {
     : 0;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#090b0f]">
+    <div className={`relative h-full w-full overflow-hidden bg-[#090b0f] ${isPhoneLandscape ? 'phone-landscape' : ''}`}>
       {/* Dedicated isolated WebGL canvas container */}
       <div ref={mountRef} className="fixed inset-0 z-0 touch-none" />
 
       {/* TITLE SCREEN OVERLAY (open 3D golden-hour Orla scene remains visible!) */}
       {overlay === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 pt-safe pb-safe sm:p-6 md:p-10">
+        <div className="title-overlay pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 pt-safe pb-safe sm:p-6 md:p-10">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 max-w-xl">
               <div className="text-[11px] font-semibold tracking-[0.2em] text-amber-300 uppercase sm:text-xs">
@@ -1601,7 +1616,7 @@ export default function App() {
               </div>
 
               <div className="hidden text-[11px] text-slate-300 drop-shadow sm:block">
-                WASD Dirigir · Espaço Drift · Shift Nitro · C Câmera · R Reset · Esc Pausa
+                WASD Dirigir · Espaço Drift · Shift Nitro · C Câmera · V Olhar atrás · R Reset · Esc Pausa
               </div>
             </div>
 
@@ -1879,7 +1894,7 @@ export default function App() {
               {/* Compact Touch / Portrait Race Telemetry Card */}
               {hud.race && (showTouchHud || device.isPortrait) && (
                 <div
-                  className={`pointer-events-auto rounded-lg border border-amber-500/45 bg-[#0a0d12]/90 shadow-xl ${
+                  className={`race-hud-card pointer-events-auto rounded-lg border border-amber-500/45 bg-[#0a0d12]/90 shadow-xl ${
                     !device.isTablet ? 'w-[162px] p-1.5' : 'w-[198px] p-2 sm:w-64'
                   }`}
                 >
@@ -1904,7 +1919,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="mt-1.5 grid grid-cols-4 gap-1 border-b border-white/10 pb-1.5 text-center">
+                  <div className="race-hud-metrics mt-1.5 grid grid-cols-4 gap-1 border-b border-white/10 pb-1.5 text-center">
                     <div>
                       <div className="text-[9px] text-slate-400">Pos</div>
                       <div className="font-display font-mono-nums text-xs font-bold text-white">
@@ -2169,6 +2184,29 @@ export default function App() {
                     >
                       <Camera className="h-3.5 w-3.5" />
                     </button>
+                      <button
+                        type="button"
+                        aria-label="Segure para olhar para trás"
+                        title="Olhar para trás (segure V)"
+                        aria-pressed={rearView}
+                        onPointerDown={(e) => {
+                          if (e.pointerType === 'mouse' && e.button !== 0) return;
+                          e.preventDefault();
+                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
+                          engineRef.current?.setRearView(true);
+                          setRearView(true);
+                        }}
+                        onPointerUp={(e) => {
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+                          engineRef.current?.setRearView(false);
+                          setRearView(false);
+                        }}
+                        onPointerCancel={() => { engineRef.current?.setRearView(false); setRearView(false); }}
+                        onLostPointerCapture={() => { engineRef.current?.setRearView(false); setRearView(false); }}
+                        className={`rear-view-button flex h-8 w-8 touch-none items-center justify-center rounded-lg border cursor-pointer ${rearView ? 'border-amber-400 bg-amber-500/35 text-amber-200' : 'border-white/12 bg-[#0a0d12]/88 text-sky-300'}`}
+                      >
+                        <ArrowDownToLine className="h-3.5 w-3.5" />
+                      </button>
                     <button
                       onClick={handleReturnToRoad}
                       title="Retornar para a pista mais próxima"
@@ -2202,11 +2240,21 @@ export default function App() {
                   </div>
 
                   {showPhoneMenu && (
-                    <div className="flex flex-wrap justify-end gap-1 rounded-lg border border-white/15 bg-[#0a0d12]/94 p-1 shadow-xl">
+                    <div className="w-[192px] rounded-lg border border-white/15 bg-[#0a0d12]/94 p-1 shadow-xl">
+                      <div className="flex gap-1 border-b border-white/10 pb-1">
+                        {([{id:'drive',label:'Jogo'},{id:'world',label:'Clima'},{id:'audio',label:'Som'}] as const).map(item => (
+                          <button key={item.id} aria-pressed={phoneMenuTab === item.id} onClick={() => setPhoneMenuTab(item.id)}
+                            className={`min-h-[32px] flex-1 rounded px-1 text-[10px] font-bold ${phoneMenuTab === item.id ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}>
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex justify-end gap-1 pt-1">
+                      {phoneMenuTab === 'drive' && <>
                       <button
                         onClick={() => engineRef.current?.triggerPoliceChase()}
                         title="Polícia"
-                        className={`flex h-7 w-7 items-center justify-center rounded border cursor-pointer ${
+                        className={`flex h-9 w-10 items-center justify-center rounded border cursor-pointer ${
                           hud.police.active
                             ? 'border-red-500 bg-red-600/30 text-red-200'
                             : 'border-white/12 bg-white/5 text-red-400'
@@ -2217,47 +2265,53 @@ export default function App() {
                       <button
                         onClick={() => setTouchOverride((curr) => !(curr ?? autoShowTouch))}
                         title="Comandos de toque"
-                        className={`flex h-7 w-7 items-center justify-center rounded border cursor-pointer ${
+                        className={`flex h-9 w-10 items-center justify-center rounded border cursor-pointer ${
                           showTouchHud ? 'border-amber-400/60 bg-amber-500/20 text-amber-300' : 'border-white/12 bg-white/5 text-slate-300'
                         }`}
                       >
                         <Gamepad2 className="h-3.5 w-3.5" />
                       </button>
                       <button
+                        onClick={() => engineRef.current?.honk()}
+                        title="Buzinar"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-amber-300 cursor-pointer"
+                      >
+                        <Megaphone className="h-3.5 w-3.5" />
+                      </button>
+                      </>}
+                      {phoneMenuTab === 'world' && <>
+                      <button
                         onClick={cycleTimeOfDay}
                         title="Horário"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         {timeOfDay === 'sunset' ? <Sunset className="h-3.5 w-3.5 text-amber-400" /> : timeOfDay === 'day' ? <Sun className="h-3.5 w-3.5 text-yellow-300" /> : <Moon className="h-3.5 w-3.5 text-sky-300" />}
                       </button>
                       <button
                         onClick={cycleFogLevel}
                         title="Neblina"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         <CloudFog className={`h-3.5 w-3.5 ${fogLevel === 'dense' ? 'text-amber-300' : fogLevel === 'light' ? 'text-slate-400' : 'text-sky-300'}`} />
                       </button>
-                      <button
-                        onClick={() => engineRef.current?.honk()}
-                        title="Buzinar"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-amber-300 cursor-pointer"
-                      >
-                        <Megaphone className="h-3.5 w-3.5" />
-                      </button>
+                      </>}
+                      {phoneMenuTab === 'audio' && <>
                       <button
                         onClick={openRadio}
                         title="Rádio"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         <RadioIcon className={`h-3.5 w-3.5 ${radioState?.isPlaying && !radioState?.globalMuted ? 'text-amber-400' : 'text-slate-400'}`} />
                       </button>
                       <button
                         onClick={toggleAudio}
                         title="Som"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-slate-400" />}
                       </button>
+                      </>}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2305,6 +2359,29 @@ export default function App() {
                         className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-[#0a0d12]/88 text-slate-200 hover:border-amber-400/60 cursor-pointer"
                       >
                         <Camera className="h-3.5 w-3.5 text-sky-300" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Segure para olhar para trás"
+                        title="Olhar para trás (segure V)"
+                        aria-pressed={rearView}
+                        onPointerDown={(e) => {
+                          if (e.pointerType === 'mouse' && e.button !== 0) return;
+                          e.preventDefault();
+                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
+                          engineRef.current?.setRearView(true);
+                          setRearView(true);
+                        }}
+                        onPointerUp={(e) => {
+                          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+                          engineRef.current?.setRearView(false);
+                          setRearView(false);
+                        }}
+                        onPointerCancel={() => { engineRef.current?.setRearView(false); setRearView(false); }}
+                        onLostPointerCapture={() => { engineRef.current?.setRearView(false); setRearView(false); }}
+                        className={`rear-view-button flex h-8 w-8 touch-none items-center justify-center rounded-lg border cursor-pointer ${rearView ? 'border-amber-400 bg-amber-500/35 text-amber-200' : 'border-white/12 bg-[#0a0d12]/88 text-sky-300'}`}
+                      >
+                        <ArrowDownToLine className="h-3.5 w-3.5" />
                       </button>
                       <button
                         onClick={handleReturnToRoad}
@@ -2367,7 +2444,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className="pointer-events-auto">
+              <div className={`pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
                 <Minimap
                   playerX={hud.playerX}
                   playerZ={hud.playerZ}
@@ -2658,8 +2735,8 @@ export default function App() {
 
       {/* RACE FINISH MODAL */}
       {raceResult && overlay === 'none' && (
-        <div className="fixed inset-0 z-25 flex items-center justify-center bg-black/65 p-3 pt-safe pb-safe sm:p-4">
-          <div className="custom-scroll max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-xl border border-amber-500/40 bg-[#0a0d12] p-4 text-center shadow-2xl sm:p-6">
+        <div className="phone-modal-overlay fixed inset-0 z-25 flex items-center justify-center bg-black/65 p-3 pt-safe pb-safe sm:p-4">
+          <div className="phone-scroll-panel custom-scroll max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-xl border border-amber-500/40 bg-[#0a0d12] p-4 text-center shadow-2xl sm:p-6">
             <div className="text-xs font-semibold uppercase tracking-widest text-amber-400">
               {raceResult.event.name}
             </div>
@@ -2918,26 +2995,31 @@ export default function App() {
             });
             showToast('Foto panorâmica capturada no gráfico do jogo!');
           }}
-          onCaptureAll={() => {
+          onCaptureAll={async (onProgress, signal) => {
             const eng = engineRef.current;
             if (!eng) return;
-            const next: Record<string, string> = { ...capturedPhotos };
-            let captured = 0;
-            PHOTO_SPOTS.forEach((spot) => {
+            const results: Record<string, string> = {};
+            for (let i = 0; i < PHOTO_SPOTS.length; i++) {
+              // Give the WebView a frame to display progress and process input between renders.
+              await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+              if (signal.aborted || engineRef.current !== eng) break;
+              const spot = PHOTO_SPOTS[i];
               const url = eng.capturePhotoSpot(spot.id);
-              if (url) {
-                next[spot.id] = url;
-                captured++;
+              if (url) results[spot.id] = url;
+              onProgress(i + 1);
+            }
+            const captured = Object.keys(results).length;
+            if (captured > 0 && engineRef.current === eng) {
+              setCapturedPhotos(prev => {
+                const next = { ...prev, ...results };
+                savePhotos(next);
+                eng.setCollectedPhotos(Object.keys(next));
+                return next;
+              });
+              if (!signal.aborted) {
+                eng.playUiSfx();
+                showToast(`${captured} fotos panorâmicas capturadas!`);
               }
-            });
-            if (captured > 0) {
-              eng.playUiSfx();
-              setPhotoFlash(true);
-              window.setTimeout(() => setPhotoFlash(false), 240);
-              setCapturedPhotos(next);
-              savePhotos(next);
-              eng.setCollectedPhotos(Object.keys(next));
-              showToast(`${captured} fotos panorâmicas reais capturadas!`);
             }
           }}
           onSetWaypoint={(spot: PhotoSpot) => {
@@ -3066,12 +3148,14 @@ export default function App() {
           vehicleSpec={activeSpec}
           vehicleConfig={activeConfig}
           carPhotoUrl={loadingRace.carPhotoUrl}
+          phoneCompact={isPhoneLandscape}
           onComplete={handleCompleteRaceLoading}
         />
       )}
 
       {/* QUICK BOOT & SCENE TRANSITION LOADING */}
-      {screenLoading && (
+      {screenLoading?.startup && <SplashScreen ready={engineReady} onComplete={handleCompleteScreenLoading} />}
+      {screenLoading && !screenLoading.startup && (
         <ScreenLoadingOverlay
           title={screenLoading.title}
           subtitle={screenLoading.subtitle}

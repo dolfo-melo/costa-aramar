@@ -21,7 +21,10 @@ const ZONE_BLOCK_FILL: Record<ZoneType, string> = {
 
 const BAKE_SCALE = 0.34; // px per world meter (~1122x768 for 3300x2260 world)
 
+let cachedWorldCanvas: HTMLCanvasElement | undefined;
+
 export function buildStaticWorldCanvas(): HTMLCanvasElement {
+  if (cachedWorldCanvas) return cachedWorldCanvas;
   const worldW = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
   const worldD = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
   const cw = Math.ceil(worldW * BAKE_SCALE);
@@ -175,6 +178,7 @@ export function buildStaticWorldCanvas(): HTMLCanvasElement {
     ctx.restore();
   });
 
+  cachedWorldCanvas = off;
   return off;
 }
 
@@ -472,7 +476,7 @@ export function Minimap({
           height={152}
           className={
             compact
-              ? 'block h-[68px] w-[88px]'
+              ? 'block h-[68px] w-[88px] landscape:h-[clamp(48px,18dvh,72px)] landscape:w-auto landscape:aspect-[196/152]'
               : 'block h-[92px] w-[120px] sm:h-[124px] sm:w-[162px] lg:h-[152px] lg:w-[196px]'
           }
         />
@@ -502,7 +506,7 @@ export function Minimap({
         <span className="truncate">
           {routePoints ? 'Traçado' : waypointRoute && waypointRoute.length > 1 ? 'Rota GPS' : 'Mapa'}
         </span>
-        <span className="font-mono-nums text-amber-400">M</span>
+        {!compact && <span className="font-mono-nums text-amber-400">M</span>}
       </div>
     </button>
   );
