@@ -12,6 +12,8 @@ import {
   RURAL_HOMESTEADS,
   distToSegment,
   getClosestRoadDistance,
+  getClosestRoadPoint,
+  getNearestRoadInfo,
   getRoadJunctions,
   getSurfaceAt,
   getTerrainHeightAt,
@@ -45,6 +47,8 @@ export interface WorldHandles {
   neonAccentMats: THREE.MeshStandardMaterial[];
   windowGlowMats: THREE.MeshStandardMaterial[];
   lampHaloMat: THREE.MeshBasicMaterial | null;
+  lampGroundMat: THREE.MeshBasicMaterial | null;
+  updateStreetLights: (x: number, z: number, factor: number) => void;
   colliders: ColliderBox[];
   stunts: StuntWorldHandles;
   features: WorldFeaturesHandles;
@@ -251,11 +255,11 @@ export function buildCostaDeAramarWorld(
       vColor.setRGB(0.68, 0.6, 0.39);
     } else if (zone) {
       // Urban lots: muted earthy olive-slate so yards feel natural
-      vColor.setRGB(0.5, 0.53, 0.36);
+      vColor.setRGB(0.48, 0.52, 0.35);
     } else {
       // Rural pastures: natural olive-green blended with golden-ochre patches
       const dry = Math.max(0, Math.min(1, patch * 0.8 + fine * 0.2));
-      vColor.setRGB(0.43 + dry * 0.24, 0.49 + dry * 0.12, 0.26 + dry * 0.06);
+      vColor.setRGB(0.38 + dry * 0.24, 0.47 + dry * 0.13, 0.23 + dry * 0.10);
     }
     terrainColors[i * 3] = vColor.r;
     terrainColors[i * 3 + 1] = vColor.g;
@@ -329,7 +333,7 @@ export function buildCostaDeAramarWorld(
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y, 0.0, 1.0);
-          float grad = pow(h, 0.52);
+          float grad = pow(h, 0.42);
           vec3 col = mix(uHorizonColor, uTopColor, grad);
 
           // Dramatic golden-hour sun halo & luminous low horizon disc
@@ -337,26 +341,27 @@ export function buildCostaDeAramarWorld(
           float broadGlow = pow(sunDot, 4.0) * 0.36;
           float halo = pow(sunDot, 14.0) * 0.52 + pow(sunDot, 88.0) * 0.72;
           float disc = smoothstep(0.9942, 0.9978, sunDot);
-          col += uSunColor * (broadGlow + halo + disc * 1.45);
+          float daylight = 1.0 - smoothstep(0.37, 0.86, uNightFactor);
+          col += uSunColor * (broadGlow + halo + disc * 1.45) * daylight;
 
           // Layered warm sunlit wispy clouds (2 cheap noise octaves)
           if (dir.y > 0.015) {
             vec2 cuv = dir.xz / (dir.y + 0.19) * 1.25 + vec2(uTime * 0.006, uTime * 0.0022);
-            float cl = noise2(cuv) * 0.6 + noise2(cuv * 2.2 + 3.7) * 0.4;
+            float cl = noise2(cuv * 0.8) * 0.56 + noise2(cuv * 2.5 + 3.7) * 0.30 + noise2(cuv * 5.0 + 1.1) * 0.14;
             float band = smoothstep(0.02, 0.18, dir.y) * (1.0 - smoothstep(0.68, 0.97, dir.y));
-            float cloudMask = smoothstep(0.49, 0.8, cl) * band;
+            float cloudMask = smoothstep(0.43, 0.75, cl) * band;
             float cloudLit = smoothstep(0.48, 0.78, noise2(cuv + normalize(uSunDir).xz * 0.25));
-            vec3 cloudDark = mix(uTopColor * 0.78, uHorizonColor * 0.72, 0.45);
+            vec3 cloudDark = mix(uTopColor * 0.64, uHorizonColor * 0.52, 0.28);
             vec3 cloudBright = mix(uHorizonColor * 1.15, uSunColor * 1.18, 0.48 + sunDot * 0.36);
             vec3 cloudCol = mix(cloudDark, cloudBright, 0.35 + cloudLit * 0.65) * (1.0 - uNightFactor * 0.68);
-            col = mix(col, cloudCol, cloudMask * (0.58 - uNightFactor * 0.25));
+            col = mix(col, cloudCol, cloudMask * (0.73 - uNightFactor * 0.28));
           }
 
           // Subtle upper-sky twilight/night stars
-          if (uNightFactor > 0.12 && dir.y > 0.14) {
+          if (uNightFactor > 0.42 && dir.y > 0.14) {
             vec2 suv = floor(dir.xz / max(0.18, dir.y) * 105.0);
             float st = hash2(suv);
-            float starVis = step(0.9955, st) * smoothstep(0.14, 0.46, dir.y) * clamp((uNightFactor - 0.12) * 1.35, 0.0, 1.0);
+            float starVis = step(0.9955, st) * smoothstep(0.14, 0.46, dir.y) * clamp((uNightFactor - 0.42) * 1.7, 0.0, 1.0);
             col += vec3(1.0, 0.93, 0.84) * starVis * (0.55 + 0.35 * sin(uTime * 2.1 + st * 40.0));
           }
 
@@ -368,6 +373,8 @@ export function buildCostaDeAramarWorld(
           col = mix(col, horizonMist, clamp(mistAmt * 0.98, 0.0, 0.99));
 
           gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }
       `,
     })
@@ -381,11 +388,11 @@ export function buildCostaDeAramarWorld(
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = track(
     new THREE.MeshStandardMaterial({
-      color: 0x1c4e5b,
+      color: 0x4e6f76,
       normalMap: textures.waterNormal,
       normalScale: new THREE.Vector2(0.3, 0.3),
-      roughness: 0.85,
-      metalness: 0.0,
+      roughness: 0.34,
+      metalness: 0.08,
       envMapIntensity: 0.0,
     })
   );
@@ -1979,10 +1986,11 @@ export function buildCostaDeAramarWorld(
   // ==================== 6. INSTANCED STREETLIGHTS + GLOW HALOS ====================
   const poleMat = track(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 }));
   const lampBulbMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 1.5 })
+    new THREE.MeshStandardMaterial({ color: 0xfff5e6, emissive: 0xffe9c7, emissiveIntensity: 1.5 })
   );
   streetLightMats.push(lampBulbMat);
   let lampHaloMat: THREE.MeshBasicMaterial | null = null;
+  let lampGroundMat: THREE.MeshBasicMaterial | null = null;
 
   const lampPlacements: Array<{ x: number; z: number; armOffsetZ: number; armOffsetX: number }> = [];
   for (let x = -110; x <= 600; x += 64) {
@@ -2067,56 +2075,142 @@ export function buildCostaDeAramarWorld(
     }
   }
 
-  if (lampPlacements.length > 0) {
-    const poleInst = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.14, 0.22, 8.5, 10)), poleMat, lampPlacements.length);
-    const bulbGeo = track(new THREE.CapsuleGeometry(0.22, 0.9, 4, 8));
-    bulbGeo.rotateZ(Math.PI / 2);
-    const bulbInst = new THREE.InstancedMesh(bulbGeo, lampBulbMat, lampPlacements.length);
+  // Fill interior avenues and neighborhoods in each city, using the existing road centerlines.
+  // The per-city cap and instancing keep the mobile geometry budget predictable.
+  const cityCounts = new Map<string, number>();
+  const capPerCity = lowDetail ? 105 : 175;
+  const tierRank = (tier: RoadSegment['tier']) => tier === 'primary' ? 0 : tier === 'secondary' ? 1 : tier === 'local' ? 2 : 3;
+  const urbanRoads = ROAD_NETWORK.filter(r => r.tier === 'primary' || r.tier === 'secondary' || r.tier === 'local')
+    .sort((a, b) => tierRank(a.tier) - tierRank(b.tier));
+  for (const road of urbanRoads) {
+    if (road.isBridge) continue;
+    const spacing = road.tier === 'local' ? (lowDetail ? 76 : 56) : (lowDetail ? 52 : 40);
+    let remaining = spacing * 0.5;
+    let sample = 0;
+    const pts = road.smoothPoints;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.001) continue;
+      const nx = dz / len, nz = -dx / len;
+      while (remaining <= len) {
+        const x = a.x + dx * remaining / len, z = a.z + dz * remaining / len;
+        const off = road.width * 0.5 + 2.0;
+        const first = sample++ % 2 ? 1 : -1;
+        for (const side of [first, -first]) {
+          const lx = x + nx * off * side, lz = z + nz * off * side;
+          const zone = getZoneAt(lx, lz) ?? getZoneAt(x, z);
+          if (!zone || (cityCounts.get(zone.cityId) ?? 0) >= capPerCity) continue;
+          if (isWaterAt(lx, lz) || getClosestRoadDistance(lx, lz) < 0.7) continue;
+          if (lampPlacements.some(p => (p.x - lx) ** 2 + (p.z - lz) ** 2 < 17 ** 2)) continue;
+          if (colliders.some(c => lx > c.minX - 0.25 && lx < c.maxX + 0.25 && lz > c.minZ - 0.25 && lz < c.maxZ + 0.25)) continue;
+          lampPlacements.push({ x: lx, z: lz, armOffsetX: -nx * side * 2.1, armOffsetZ: -nz * side * 2.1 });
+          cityCounts.set(zone.cityId, (cityCounts.get(zone.cityId) ?? 0) + 1);
+          break;
+        }
+        remaining += spacing;
+      }
+      remaining -= len;
+    }
+  }
 
-    lampHaloMat = track(
-      new THREE.MeshBasicMaterial({
-        map: textures.lightHalo,
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-    const haloGeo = track(new THREE.PlaneGeometry(5.6, 5.6));
-    haloGeo.rotateX(-Math.PI / 2);
-    const haloInst = new THREE.InstancedMesh(haloGeo, lampHaloMat, lampPlacements.length);
+  const lampSources: Array<{ x: number; y: number; z: number; color: THREE.Color }> = [];
+  if (lampPlacements.length > 0) {
+    const count = lampPlacements.length;
+    const poleInst = new THREE.InstancedMesh(track(new THREE.CylinderGeometry(0.10, 0.17, 8.5, lowDetail ? 6 : 8)), poleMat, count);
+    const armInst = new THREE.InstancedMesh(track(new THREE.BoxGeometry(1, 0.14, 0.18)), poleMat, count);
+    const bulbGeo = track(new THREE.BoxGeometry(0.95, 0.18, 0.38));
+    const bulbInst = new THREE.InstancedMesh(bulbGeo, lampBulbMat, count);
+
+    lampHaloMat = track(new THREE.MeshBasicMaterial({
+      map: textures.lightHalo, color: 0xffffff, transparent: true,
+      opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide, toneMapped: false,
+    }));
+    const haloInst = new THREE.InstancedMesh(track(new THREE.PlaneGeometry(3.2, 3.2)), lampHaloMat, count * 2);
+
+    // The old halo was a horizontal plane at the top of the pole. These soft
+    // directional pools actually brighten the pavement and sidewalks below.
+    lampGroundMat = track(new THREE.MeshBasicMaterial({
+      map: textures.lightHalo, color: 0xffffff, transparent: true,
+      opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending,
+      toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1,
+    }));
+    const poolGeo = track(new THREE.PlaneGeometry(20, 32));
+    poolGeo.rotateX(-Math.PI / 2);
+    const groundInst = new THREE.InstancedMesh(poolGeo, lampGroundMat, count);
     const haloCol = new THREE.Color();
 
     lampPlacements.forEach((lp, idx) => {
-      dummy.position.set(lp.x, 4.25, lp.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
+      const groundY = getTerrainHeightAt(lp.x, lp.z);
+      const ax = lp.armOffsetX, az = lp.armOffsetZ;
+      const armLen = Math.hypot(ax, az);
+      const yaw = Math.atan2(-az, ax);
+      const bulbX = lp.x + ax, bulbZ = lp.z + az;
+      dummy.position.set(lp.x, groundY + 4.25, lp.z);
+      dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
       poleInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(lp.x + lp.armOffsetX, 8.5, lp.z + lp.armOffsetZ);
-      dummy.updateMatrix();
+      dummy.position.set(lp.x + ax * 0.5, groundY + 8.36, lp.z + az * 0.5);
+      dummy.rotation.set(0, yaw, 0); dummy.scale.set(armLen + 0.25, 1, 1); dummy.updateMatrix();
+      armInst.setMatrixAt(idx, dummy.matrix);
+      dummy.position.set(bulbX, groundY + 8.38, bulbZ);
+      dummy.scale.set(1, 1, 1); dummy.updateMatrix();
       bulbInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(lp.x + lp.armOffsetX, 8.35, lp.z + lp.armOffsetZ);
-      dummy.updateMatrix();
-      haloInst.setMatrixAt(idx, dummy.matrix);
-
-      // Cool ice-cyan/white streetlamp pools on modern Aramar/Orla/Barra boulevards; warm amber in São Jerônimo & Imaculada
-      const isModernBoulevard = lp.x > -240 && (lp.z > 100 || lp.x > 580);
-      haloCol.setHex(isModernBoulevard ? (idx % 3 === 0 ? 0xa5e3ff : 0xe0f2fe) : 0xffcf75);
-      haloInst.setColorAt(idx, haloCol);
+      const zone = getZoneAt(lp.x, lp.z);
+      const modern = zone?.cityId === 'aramar' || zone?.cityId === 'barra-mangues' || (lp.x > -240 && (lp.z > 100 || lp.x > 580));
+      haloCol.setHex(modern ? (idx % 3 === 0 ? 0xb9dfff : 0xf7f4e7) : 0xffc77c);
+      // Two crossed vertical halo planes stay visible when approaching from any direction.
+      for (let h = 0; h < 2; h++) {
+        dummy.rotation.set(0, h * Math.PI / 2, 0); dummy.updateMatrix();
+        haloInst.setMatrixAt(idx * 2 + h, dummy.matrix);
+        haloInst.setColorAt(idx * 2 + h, haloCol);
+      }
+      const roadPoint = getClosestRoadPoint(lp.x, lp.z);
+      const poolX = bulbX + (roadPoint.x - bulbX) * 0.62;
+      const poolZ = bulbZ + (roadPoint.z - bulbZ) * 0.62;
+      const roadYaw = getNearestRoadInfo(lp.x, lp.z).yaw;
+      dummy.position.set(poolX, getTerrainHeightAt(poolX, poolZ) + 0.285, poolZ);
+      dummy.rotation.set(0, roadYaw, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      groundInst.setMatrixAt(idx, dummy.matrix);
+      groundInst.setColorAt(idx, haloCol);
+      lampSources.push({ x: bulbX, y: groundY + 7.9, z: bulbZ, color: haloCol.clone() });
     });
-    poleInst.instanceMatrix.needsUpdate = true;
-    bulbInst.instanceMatrix.needsUpdate = true;
-    haloInst.instanceMatrix.needsUpdate = true;
-    if (haloInst.instanceColor) haloInst.instanceColor.needsUpdate = true;
-    poleInst.computeBoundingSphere();
-    bulbInst.computeBoundingSphere();
-    haloInst.computeBoundingSphere();
-    worldGroup.add(poleInst, bulbInst, haloInst);
+    for (const inst of [poleInst, armInst, bulbInst, haloInst, groundInst]) {
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+    }
+    worldGroup.add(poleInst, armInst, bulbInst, haloInst, groundInst);
   }
+
+  // Only nearby lamps use real lights. All distant lamps remain inexpensive
+  // instances and light-pool textures; no extra shadow maps or hundreds of lights.
+  const nearLights = Array.from({ length: lowDetail ? 2 : 4 }, () => {
+    const light = new THREE.PointLight(0xffffff, 0, 36, 2);
+    worldGroup.add(light);
+    return light;
+  });
+  let lastLightX = Infinity, lastLightZ = Infinity;
+  let nearest: typeof lampSources = [];
+  const updateStreetLights = (x: number, z: number, factor: number) => {
+    if ((x - lastLightX) ** 2 + (z - lastLightZ) ** 2 > 7 ** 2) {
+      lastLightX = x; lastLightZ = z;
+      nearest = lampSources
+        .filter(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 52 ** 2)
+        .sort((a, b) => ((a.x - x) ** 2 + (a.z - z) ** 2) - ((b.x - x) ** 2 + (b.z - z) ** 2))
+        .slice(0, nearLights.length);
+    }
+    for (let i = 0; i < nearLights.length; i++) {
+      const light = nearLights[i], source = nearest[i];
+      if (!source || factor <= 0.01) { light.intensity = 0; continue; }
+      light.position.set(source.x, source.y, source.z);
+      light.color.copy(source.color);
+      light.intensity = factor * 195;
+    }
+  };
 
   // ==================== 7. CITY ZONE MARKERS (INVISIBLE ANCHORS) ====================
   CITIES.forEach((city) => {
@@ -2220,6 +2314,8 @@ export function buildCostaDeAramarWorld(
     neonAccentMats,
     windowGlowMats,
     lampHaloMat,
+    lampGroundMat,
+    updateStreetLights,
     colliders,
     stunts,
     features,

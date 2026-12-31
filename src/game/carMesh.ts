@@ -10,6 +10,7 @@ export interface CarRig {
   wheelFrontR: THREE.Group;    // Steers Y
   wheelSpin: THREE.Object3D[]; // All 4 wheels spin around X
   brakeLightMat: THREE.MeshStandardMaterial;
+  rearLampAnchors: [THREE.Vector3, THREE.Vector3]; // Lens centers in bodyTilt local space
   headlightMat: THREE.MeshStandardMaterial;
   neonLightMesh?: THREE.Mesh;
   nitroFlames?: THREE.Mesh[];
@@ -1292,11 +1293,28 @@ export function buildCarMesh(
 
   const brakeLightMat = new THREE.MeshStandardMaterial({
     color: 0xb91c1c,
-    emissive: 0xef4444,
+    emissive: 0xff071b,
     emissiveIntensity: 0.9,
     roughness: 0.2,
   });
   addRearFascia(bodyTilt, bp, totalWidth, hw, hl, clearance, spanH, brakeLightMat, shared, isTraffic);
+  // Derive exact procedural lamp centers from the fascia rather than wheel positions.
+  const rearLampAnchors: [THREE.Vector3, THREE.Vector3] = [
+    new THREE.Vector3(), new THREE.Vector3(),
+  ];
+  const lensCounts = [0, 0];
+  for (const child of bodyTilt.children) {
+    if (!(child instanceof THREE.Mesh) || child.material !== brakeLightMat) continue;
+    if (Math.abs(child.position.x) < 0.08) continue; // full-width bars use their outer ends
+    const side = child.position.x < 0 ? 0 : 1;
+    rearLampAnchors[side].add(child.position);
+    lensCounts[side]++;
+  }
+  for (let i = 0; i < 2; i++) {
+    if (lensCounts[i]) rearLampAnchors[i].multiplyScalar(1 / lensCounts[i]);
+    else rearLampAnchors[i].set((i === 0 ? -1 : 1) * (hw - 0.18), clearance + bp.rearFasciaY * spanH, -hl);
+    rearLampAnchors[i].z -= 0.065;
+  }
 
   // 9. Aerodynamic teardrop side mirrors (replaces blocky box mirrors!)
   const mirZ = wsBase.z * hl - 0.12;
@@ -1547,11 +1565,12 @@ export function buildCarMesh(
       map: options.neonUnderglowTex,
       color: config.neonColor,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.68,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
-    neonLightMesh = new THREE.Mesh(new THREE.PlaneGeometry(totalWidth * 1.85, length * 1.45), neonMat);
+    neonLightMesh = new THREE.Mesh(new THREE.PlaneGeometry(totalWidth * 2.05, length * 1.55), neonMat);
     neonLightMesh.rotation.x = -Math.PI / 2;
     neonLightMesh.position.y = 0.045;
     root.add(neonLightMesh);
@@ -1564,6 +1583,7 @@ export function buildCarMesh(
     wheelFrontR,
     wheelSpin: [meshFL, meshFR, meshRL, meshRR],
     brakeLightMat,
+    rearLampAnchors,
     headlightMat,
     neonLightMesh,
     nitroFlames,

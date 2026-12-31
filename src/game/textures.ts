@@ -295,7 +295,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
 
   // 8. Modern Coastal Concrete & Balcony Apartment Facade (realistic Aramar mid/high-rise)
   const [fc1, fctx1] = makeCanvas(256, 512);
-  fctx1.fillStyle = '#cdc8bf';
+  fctx1.fillStyle = '#dedbd0';
   fctx1.fillRect(0, 0, 256, 512);
   // Subtle stucco/concrete grain
   for (let i = 0; i < 3200; i++) {
@@ -305,14 +305,16 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
   }
   for (let y = 0; y < 512; y += 32) {
     // Slab ledge & soft shadow band under balcony
-    fctx1.fillStyle = '#9aa0a6';
+    fctx1.fillStyle = '#c4c6c2';
     fctx1.fillRect(0, y, 256, 5);
     fctx1.fillStyle = 'rgba(40,42,48,0.28)';
     fctx1.fillRect(0, y + 5, 256, 3);
     for (let x = 14; x < 242; x += 38) {
       const r = Math.random();
-      fctx1.fillStyle = r > 0.72 ? '#f6d28b' : r > 0.5 ? '#5c7c92' : '#26323d';
-      fctx1.fillRect(x, y + 9, 26, 17);
+      fctx1.fillStyle = r > 0.82 ? '#9daab0' : r > 0.42 ? '#627b8a' : '#384c5a';
+      fctx1.fillRect(x - 1, y + 8, 28, 19);
+      fctx1.strokeStyle = 'rgba(237,233,219,0.85)';
+      fctx1.lineWidth = 1; fctx1.strokeRect(x - 1, y + 8, 28, 19);
       // Thin reflective window mullion & sky sheen
       fctx1.fillStyle = 'rgba(255,244,225,0.22)';
       fctx1.fillRect(x, y + 9, 26, 3);
@@ -323,7 +325,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       fctx1.fillRect(x - 2, y + 23, 30, 2);
     }
   }
-  const facadeModern = finalizeTexture(fc1, maxAniso, 1, 2);
+  const facadeModern = finalizeTexture(fc1, maxAniso, 1, 1);
 
   // 8b. Modern Apartment Night Emissive Window Mask (selective warm & cool lit apartments)
   const [fc1e, fctx1e] = makeCanvas(256, 512);
@@ -332,7 +334,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
   for (let y = 0; y < 512; y += 32) {
     for (let x = 14; x < 242; x += 38) {
       const h = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
-      if (h > 0.78) {
+      if (h > 0.68) {
         fctx1e.fillStyle = h > 0.94 ? '#8bd5f8' : h > 0.87 ? '#f7cf84' : '#f0b865';
         fctx1e.fillRect(x + 1, y + 10, 24, 15);
         // Thin interior mullion divider so lit panes still show window depth
@@ -341,11 +343,11 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       }
     }
   }
-  const facadeModernEmissive = finalizeTexture(fc1e, maxAniso, 1, 2);
+  const facadeModernEmissive = finalizeTexture(fc1e, maxAniso, 1, 1);
 
   // 9. Architectural Steel-Blue Curtain-Wall Glass Tower (sunset reflections + warm office glow)
   const [fgc, fgctx] = makeCanvas(256, 512);
-  fgctx.fillStyle = '#183044';
+  fgctx.fillStyle = '#2d4858';
   fgctx.fillRect(0, 0, 256, 512);
   for (let y = 0; y < 512; y += 24) {
     fgctx.fillStyle = '#0f2030';
@@ -354,12 +356,12 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       const glow = Math.random();
       fgctx.fillStyle =
         glow > 0.87
-          ? '#f5c77e'
+          ? '#9eb0b4'
           : glow > 0.74
-          ? '#4b7a98'
+          ? '#6e9ba9'
           : glow > 0.36
-          ? '#2a536e'
-          : '#162c3f';
+          ? '#3a6479'
+          : '#294655';
       fgctx.fillRect(x + 2, y + 4, 20, 18);
       // Subtle sunset horizon reflection diagonal sheen
       fgctx.fillStyle = 'rgba(245,190,142,0.16)';
@@ -368,7 +370,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       fgctx.fillRect(x + 2, y + 4, 20, 2);
     }
   }
-  const facadeGlass = finalizeTexture(fgc, maxAniso, 1, 2);
+  const facadeGlass = finalizeTexture(fgc, maxAniso, 1, 1);
 
   // 9b. Glass Tower Night Emissive Window Mask (2000s skyline cyber-cyan, warm office & faint violet accents)
   const [fgce, fgctxe] = makeCanvas(256, 512);
@@ -378,7 +380,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     const floorLit = (Math.floor(y / 24) % 5 === 2) ? 0.1 : 0;
     for (let x = 0; x < 256; x += 24) {
       const h = Math.abs(Math.sin(x * 19.31 + y * 53.17) * 29431.71) % 1;
-      if (h + floorLit > 0.80) {
+      if (h + floorLit > 0.68) {
         fgctxe.fillStyle =
           h > 0.94
             ? '#6fd4ff'
@@ -393,7 +395,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       }
     }
   }
-  const facadeGlassEmissive = finalizeTexture(fgce, maxAniso, 1, 2);
+  const facadeGlassEmissive = finalizeTexture(fgce, maxAniso, 1, 1);
 
   // 10. Colonial Facade (São Jerônimo sun-baked plaster with wood shutters & stone pilasters)
   const [fc2, fctx2] = makeCanvas(256, 256);
@@ -467,8 +469,13 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       const r = Math.min(220, Math.max(95, 166 + shade));
       const g = Math.min(140, Math.max(46, 78 + Math.floor(shade * 0.52)));
       const b = Math.min(95, Math.max(24, 42 + Math.floor(shade * 0.42)));
-      rtctx.fillStyle = `rgb(${r},${g},${b})`;
-      rtctx.fillRect(x + 1, y + 1, 9, 13);
+      const tileShade = rtctx.createLinearGradient(x, 0, x + 12, 0);
+      tileShade.addColorStop(0, `rgb(${Math.round(r * 0.65)},${Math.round(g * 0.65)},${Math.round(b * 0.65)})`);
+      tileShade.addColorStop(0.30, `rgb(${Math.min(255,r+21)},${g+12},${b+8})`);
+      tileShade.addColorStop(0.58, `rgb(${r},${g},${b})`);
+      tileShade.addColorStop(1, `rgb(${Math.round(r * 0.55)},${Math.round(g * 0.55)},${Math.round(b * 0.55)})`);
+      rtctx.fillStyle = tileShade;
+      rtctx.fillRect(x + 1, y + 1, 10, 13);
       // Warm sunlit ridge highlight on left edge of barrel tile
       rtctx.fillStyle = 'rgba(255,212,165,0.16)';
       rtctx.fillRect(x + 2, y + 1, 3, 13);
@@ -611,9 +618,9 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
   const [lhc, lhCtx] = makeCanvas(128, 128);
   const lhGrad = lhCtx.createRadialGradient(64, 64, 2, 64, 64, 62);
   lhGrad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
-  lhGrad.addColorStop(0.24, 'rgba(255, 238, 195, 0.58)');
-  lhGrad.addColorStop(0.6, 'rgba(255, 200, 110, 0.14)');
-  lhGrad.addColorStop(1, 'rgba(255, 180, 80, 0.0)');
+  lhGrad.addColorStop(0.24, 'rgba(255,255,255,0.58)');
+  lhGrad.addColorStop(0.6, 'rgba(255,255,255,0.14)');
+  lhGrad.addColorStop(1, 'rgba(255,255,255,0)');
   lhCtx.fillStyle = lhGrad;
   lhCtx.fillRect(0, 0, 128, 128);
   const lightHalo = finalizeTexture(lhc, maxAniso, 1, 1, false, true);
@@ -682,35 +689,28 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
   hlCtx.fillRect(0, 0, 256, 256);
   const headlightGlow = finalizeTexture(hlc, maxAniso, 1, 1, false, true);
 
-  // 20. Soft Rounded-Perimeter Neon Underglow Pool (2000s tuner undercar glow without hard plane edges)
+  // 20. Soft photometric underglow: overlapping light washes, no visible rectangular tube/ring.
   const [nuc, nuCtx] = makeCanvas(256, 256);
-  nuCtx.clearRect(0, 0, 256, 256);
-  // Soft outer oval spill fading completely to transparent at edges
-  const outerGrad = nuCtx.createRadialGradient(128, 128, 28, 128, 128, 122);
-  outerGrad.addColorStop(0, 'rgba(255,255,255,0.55)');
-  outerGrad.addColorStop(0.55, 'rgba(255,255,255,0.42)');
-  outerGrad.addColorStop(0.8, 'rgba(255,255,255,0.12)');
-  outerGrad.addColorStop(1, 'rgba(255,255,255,0)');
-  nuCtx.fillStyle = outerGrad;
-  nuCtx.fillRect(0, 0, 256, 256);
-  // Brighter side-skirt & bumper tube ring just inside the car footprint
-  nuCtx.save();
-  nuCtx.strokeStyle = 'rgba(255,255,255,0.88)';
-  nuCtx.lineWidth = 22;
-  nuCtx.shadowColor = 'rgba(255,255,255,0.95)';
-  nuCtx.shadowBlur = 18;
-  nuCtx.beginPath();
-  nuCtx.roundRect(54, 34, 148, 188, 34);
-  nuCtx.stroke();
-  nuCtx.restore();
-  // Slightly attenuate the very center under the chassis shadow so tubes pop around skirts
-  const centerMask = nuCtx.createRadialGradient(128, 128, 10, 128, 128, 62);
-  centerMask.addColorStop(0, 'rgba(0,0,0,0.42)');
-  centerMask.addColorStop(1, 'rgba(0,0,0,0)');
-  nuCtx.globalCompositeOperation = 'destination-out';
-  nuCtx.fillStyle = centerMask;
-  nuCtx.fillRect(0, 0, 256, 256);
-  nuCtx.globalCompositeOperation = 'source-over';
+  const neonPixels = nuCtx.createImageData(256, 256);
+  const smoothstep = (lo: number, hi: number, value: number) => {
+    const t = Math.max(0, Math.min(1, (value - lo) / (hi - lo)));
+    return t * t * (3 - 2 * t);
+  };
+  for (let y = 0; y < 256; y++) {
+    for (let x = 0; x < 256; x++) {
+      const u = Math.abs((x + 0.5) / 128 - 1);
+      const v = Math.abs((y + 0.5) / 128 - 1);
+      const side = Math.exp(-Math.pow((u - 0.40) / 0.24, 2)) * Math.exp(-Math.pow(v / 0.74, 6));
+      const end = 0.40 * Math.exp(-Math.pow((v - 0.49) / 0.26, 2)) * Math.exp(-Math.pow(u / 0.58, 4));
+      const center = 0.12 * Math.exp(-u * u * 6 - v * v * 3);
+      const edge = (1 - smoothstep(0.65, 1, u)) * (1 - smoothstep(0.68, 1, v));
+      const alpha = Math.min(0.84, (side * 0.76 + end + center)) * edge;
+      const k = (y * 256 + x) * 4;
+      neonPixels.data[k] = neonPixels.data[k + 1] = neonPixels.data[k + 2] = 255;
+      neonPixels.data[k + 3] = Math.round(alpha * 255);
+    }
+  }
+  nuCtx.putImageData(neonPixels, 0, 0);
   const neonUnderglow = finalizeTexture(nuc, maxAniso, 1, 1, false, true);
 
   return {
