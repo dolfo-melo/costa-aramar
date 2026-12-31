@@ -19,9 +19,9 @@ export function IntroCutsceneOverlay({
   const isLast = safeIdx >= INTRO_CUTSCENE_CHAPTERS.length - 1;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+    <div className="intro-cinematic pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
       {/* Top Letterbox Bar */}
-      <div className="pointer-events-auto flex items-center justify-between gap-3 border-b border-white/10 bg-[#060912]/90 px-4 py-2.5 pt-safe sm:px-6 sm:py-3">
+      <div className="intro-cinematic-top pointer-events-auto flex items-center justify-between gap-3 border-b border-white/10 bg-[#060912]/90 px-4 py-2.5 pt-safe sm:px-6 sm:py-3">
         <div className="flex min-w-0 items-center gap-2 text-xs text-slate-300">
           <span className="font-semibold text-amber-400 whitespace-nowrap">{chapter.tag}</span>
           <span aria-hidden="true" className="text-slate-600">·</span>
@@ -49,12 +49,12 @@ export function IntroCutsceneOverlay({
       </div>
 
       {/* Center 3D Viewport stays completely unobstructed */}
-      <div className="flex-1" />
+      <div className="intro-cinematic-view min-h-0 flex-1" />
 
       {/* Bottom Letterbox Bar */}
-      <div className="pointer-events-auto border-t border-white/10 bg-[#060912]/92 px-4 py-3.5 pb-safe sm:px-6 sm:py-4">
+      <div className="intro-cinematic-bottom pointer-events-auto border-t border-white/10 bg-[#060912]/92 px-4 py-3.5 pb-safe sm:px-6 sm:py-4">
         <div className="mx-auto max-w-5xl">
-          <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-end sm:gap-4">
+          <div className="intro-cinematic-copy flex flex-col justify-between gap-1 sm:flex-row sm:items-end sm:gap-4">
             <div className="min-w-0">
               <div className="text-[11px] font-semibold tracking-wide text-amber-400 sm:text-xs">
                 {chapter.subtitle}
@@ -69,7 +69,7 @@ export function IntroCutsceneOverlay({
           </div>
 
           {/* Interactive 7-Chapter Timeline */}
-          <div className="mt-3 grid grid-cols-7 gap-1.5">
+          <div className="intro-cinematic-timeline mt-3 grid grid-cols-7 gap-1.5">
             {INTRO_CUTSCENE_CHAPTERS.map((ch, idx) => {
               const fill =
                 idx < safeIdx ? 100 : idx === safeIdx ? Math.round(sceneProgress * 100) : 0;

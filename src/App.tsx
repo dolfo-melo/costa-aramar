@@ -604,8 +604,8 @@ export default function App() {
   }, []);
 
   const handleRearViewChange = useCallback((active: boolean) => {
-    engineRef.current?.setRearView(active);
-    setRearView(active);
+    const accepted = engineRef.current?.setRearView(active) ?? false;
+    setRearView(accepted);
   }, []);
 
   const releaseAllTouch = useCallback(() => {
@@ -619,7 +619,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (overlay !== 'none' || loadingRace !== null || screenLoading !== null || !showTouchHud) {
+    if (overlay !== 'none' || loadingRace !== null || screenLoading !== null || !showTouchHud || hud.race?.introActive || hud.takedownActive || hud.crashActive) {
       releaseAllTouch();
     }
     const shouldPauseEngine =
@@ -631,7 +631,7 @@ export default function App() {
       loadingRace !== null ||
       screenLoading !== null;
     engineRef.current?.setPaused(shouldPauseEngine);
-  }, [overlay, loadingRace, screenLoading, showTouchHud, releaseAllTouch]);
+  }, [overlay, loadingRace, screenLoading, showTouchHud, hud.race?.introActive, hud.takedownActive, hud.crashActive, releaseAllTouch]);
 
   useEffect(() => {
     const onBlur = () => releaseAllTouch();
@@ -1829,11 +1829,11 @@ export default function App() {
 
       {/* ACTIVE DRIVING / RACE HUD */}
       {overlay === 'none' && !hud.race?.introActive && !hud.takedownActive && !hud.crashActive && (
-        <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-safe pt-safe pb-safe">
+        <div className="driving-hud pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-safe pt-safe pb-safe">
           {/* Top Bar */}
-          <div className="flex items-start justify-between gap-2 sm:gap-4">
+          <div className="driving-top flex items-start justify-between gap-2 sm:gap-4">
             {/* Top-left: Location + Active Race / Police */}
-            <div className="min-w-0 space-y-1.5 sm:space-y-2">
+            <div className="driving-top-left min-w-0 space-y-1.5 sm:space-y-2">
               <div
                 className={`pointer-events-auto inline-flex items-center rounded-lg border border-white/12 bg-[#0a0d12]/84 ${
                   !device.isTablet
@@ -1844,7 +1844,7 @@ export default function App() {
                 <span className={`font-display truncate font-bold text-white ${!device.isTablet ? 'text-[10px]' : 'text-xs sm:text-sm'}`}>
                   {hud.currentCity}
                 </span>
-                <span className="hidden text-slate-500 sm:inline">·</span>
+                <span className={`text-slate-500 ${device.isTablet ? 'hidden sm:inline' : 'hidden'}`}>·</span>
                 <span className={`hidden whitespace-nowrap text-slate-300 ${!device.isTablet ? '' : 'sm:inline text-xs'}`}>
                   {hud.surface}
                 </span>
@@ -2172,7 +2172,7 @@ export default function App() {
             </div>
 
             {/* Top-right: Quick Nav (compact 1-row on phones, full on tablets/desktop) + Minimap */}
-            <div className="flex shrink-0 flex-col items-end gap-1 sm:gap-2">
+            <div className="driving-top-right flex shrink-0 flex-col items-end gap-1 sm:gap-2">
               {!device.isTablet ? (
                 <div className="pointer-events-auto flex flex-col items-end gap-1">
                   <div className="flex items-center gap-1">
@@ -2410,7 +2410,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className={`pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
+              <div className={`driving-minimap pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
                 <Minimap
                   playerX={hud.playerX}
                   playerZ={hud.playerZ}
@@ -2460,7 +2460,7 @@ export default function App() {
           )}
 
           {/* Center ONLY for Start Countdown / Wrong Way + compact Touch Proximity Prompts */}
-          <div className="flex flex-col items-center justify-center gap-1.5 px-2">
+          <div className="driving-center flex min-h-0 flex-col items-center justify-center gap-1.5 px-2">
             {hud.race && !hud.race.introActive && hud.race.countdown > 0.1 && (
               <div className="font-display text-6xl font-bold italic text-amber-400 drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-8xl">
                 {Math.ceil(hud.race.countdown)}
@@ -2929,7 +2929,7 @@ export default function App() {
             setOverlay('gallery');
           }}
           collectedPhotos={Object.keys(capturedPhotos)}
-          collectibles={hud.collectibles}
+          collectibles={engineRef.current?.getCollectiblesSnapshot() ?? hud.collectibles}
           collectiblesFound={save.collectiblesFound ?? 0}
           smashedBillboardIds={save.smashedBillboardIds ?? []}
           jumpedRampIds={save.jumpedRampIds ?? []}

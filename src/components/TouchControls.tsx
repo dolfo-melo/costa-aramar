@@ -241,7 +241,7 @@ export function TouchControls({
     : 'h-[clamp(44px,13dvh,58px)] min-w-[96px] text-xs';
 
   return (
-    <div className={`pointer-events-none flex w-full flex-col ${isTablet ? 'gap-3' : 'gap-2'}`}>
+    <div className={`touch-deck pointer-events-none flex w-full flex-col ${isTablet ? 'gap-3' : 'gap-2'}`}>
       {/* Portrait Mode: Compact centered telemetry strip cleanly separated ABOVE the controls */}
       {isPortrait && (
         <div
@@ -313,9 +313,9 @@ export function TouchControls({
       )}
 
       {/* Dual-Hand Control Deck: Generous separation between ALL buttons, never crammed */}
-      <div className="relative flex w-full items-end justify-between gap-3 min-[390px]:gap-5">
+      <div className="touch-deck-row relative flex w-full items-end justify-between gap-3 min-[390px]:gap-5">
         {/* LEFT HAND: NOS comfortably above + separated ESQ / DIR buttons */}
-        <div className={`pointer-events-auto flex flex-col items-start touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
+        <div className={`touch-left pointer-events-auto flex flex-col items-start touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
           <div className="flex items-end gap-2">
           <button
             type="button"
@@ -381,7 +381,7 @@ export function TouchControls({
 
         {/* CENTER (Phone Landscape ONLY): ultra-compact telemetry pill so right side stays low & road stays open */}
         {!isPortrait && !isTablet && (
-          <div className="pointer-events-none flex min-w-0 items-center gap-2 rounded-xl border border-white/15 bg-[#0a0d12]/82 px-2.5 py-1.5 shadow-lg backdrop-blur-sm max-[565px]:absolute max-[565px]:left-1/2 max-[565px]:top-0 max-[565px]:-translate-x-1/2">
+          <div className="touch-speedo pointer-events-none flex min-w-0 items-center gap-2 rounded-xl border border-white/15 bg-[#0a0d12]/82 px-2.5 py-1.5 shadow-lg backdrop-blur-sm max-[565px]:absolute max-[565px]:left-1/2 max-[565px]:top-0 max-[565px]:-translate-x-1/2">
             <div className="flex items-baseline gap-1">
               <span className="font-display font-mono-nums text-lg font-bold italic leading-none text-white">
                 {String(speedKmh).padStart(3, '0')}
@@ -419,7 +419,7 @@ export function TouchControls({
         )}
 
         {/* RIGHT HAND: Tablet Speedo (if wide tablet) + DRIFT cleanly above + separated FREIO / ACEL pedals */}
-        <div className={`pointer-events-auto flex flex-col items-end touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
+        <div className={`touch-right pointer-events-auto flex flex-col items-end touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
           {!isPortrait && isTablet && (
             <div className="w-[168px] rounded-xl border border-white/15 bg-[#0a0d12]/86 px-3 py-1.5 shadow-xl backdrop-blur-sm sm:w-[200px]">
               <div className="flex items-baseline justify-between">

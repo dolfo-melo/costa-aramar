@@ -65,7 +65,7 @@ test('headlamp footprint has no visible edge and a gradual ramp', () => {
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TouchControls } from '../src/components/TouchControls';
-import { AramarEngine } from '../src/game/engine';
+import { AramarEngine, type RandomCollectible } from '../src/game/engine';
 import { VEHICLES, createDefaultConfig, computeEffectiveStats } from '../src/game/vehiclesData';
 import * as THREE from 'three';
 
@@ -76,13 +76,13 @@ test('rear-view button is present in the smartphone and tablet driving deck', ()
       touchActive:{throttle:false,brake:false,nitro:false,drift:false},
       onTouchAction(){},onSteerAxisChange(){},rearViewActive:false,onRearViewChange(){},
     }));
-    assert(markup.includes('Segure para olhar para trás'));
+    assert(markup.includes('Ativar visão traseira'));
     assert(markup.includes('TRÁS'));
     assert(markup.includes('Freio e Ré'));
   }
 });
 
-test('held rear camera reverses the view, release restores chase mode without a fly-through', () => {
+test('toggled rear camera reverses the view, second toggle restores chase mode without a fly-through', () => {
   const e:any=Object.create(AramarEngine.prototype);
   Object.assign(e,{camera:new THREE.PerspectiveCamera(60,2,.1,1000),mode:'freeroam',cameraMode:'chase',
     paused:false,keys:new Set(),px:20,pz:30,pHeading:Math.PI/2,pSpeed:30,camGroundY:0,
@@ -112,4 +112,107 @@ test('headlight is centered on real lamp anchors and aimed down and forward', ()
   assert(Math.abs(p.x)<.01);
   assert(t.y<p.y && t.z>p.z);
   assert(Math.abs(t.z-p.z-PLAYER_HEADLIGHT.targetDistance)<.001);
+});
+
+import { RearViewButton } from '../src/components/RearViewButton';
+import { fitMapViewport } from '../src/components/MapModal';
+import { IntroCutsceneOverlay } from '../src/components/IntroCutsceneOverlay';
+import { INTRO_CUTSCENE_CHAPTERS } from '../src/game/cutsceneData';
+import { isVehicleUnlocked } from '../src/game/vehiclesData';
+
+const ALL_CLASSICS = VEHICLES.filter(v => v.category === 'Clássico');
+function buildCollectibleEngine() {
+  const engine: any = Object.create(AramarEngine.prototype);
+  let spot = 0;
+  Object.assign(engine, {
+    world: { worldGroup: new THREE.Group() }, collectibles: [], collectibleSeq: 0,
+    lockedVehiclePool: [], pickRandomCollectibleSpot: () => ({x: ++spot * 160, z: 0}),
+  });
+  engine.spawnRandomCollectibles(16);
+  return engine;
+}
+function lockedPool(owned: string[] = [], unlocked: string[] = []) {
+  return ALL_CLASSICS.filter(v => !isVehicleUnlocked(v, owned, unlocked)).map(v => ({
+    id:v.id, name:v.name, brandName:v.brandName, category:v.category,
+  }));
+}
+test('all 8 classics (including Cheva) appear simultaneously within 16 collectibles across random initial rolls', () => {
+  assert.equal(ALL_CLASSICS.length, 8);
+  for (let i=0; i<20; i++) {
+    const engine=buildCollectibleEngine();
+    engine.setLockedVehiclePool(lockedPool());
+    const all: RandomCollectible[]=engine.getCollectiblesSnapshot();
+    const vehicles=all.filter(c=>c.kind==='vehicle');
+    assert.equal(all.length,16);
+    assert.equal(engine.world.worldGroup.children.length,16);
+    assert.equal(vehicles.length,8);
+    assert.deepEqual(new Set(vehicles.map(c=>c.vehicleId)), new Set(ALL_CLASSICS.map(v=>v.id)));
+    assert(vehicles.some(c=>c.vehicleId==='guara-cheva'));
+    assert.deepEqual(engine.getCollectiblesSnapshot(),all);
+    engine.setLockedVehiclePool(lockedPool());
+    assert.deepEqual(engine.getCollectiblesSnapshot(),all);
+  }
+});
+test('existing six vehicle tokens are preserved when two are restored; owned/unlocked tokens do not respawn', () => {
+  const engine=buildCollectibleEngine();
+  const six=lockedPool().filter(v=>!['guara-cheva','volker-alvorada'].includes(v.id));
+  engine.setLockedVehiclePool(six);
+  const first=(engine.getCollectiblesSnapshot() as RandomCollectible[]).filter(c=>c.kind==='vehicle');
+  assert.equal(first.length,6);
+  engine.setLockedVehiclePool(lockedPool());
+  const full: RandomCollectible[]=engine.getCollectiblesSnapshot();
+  assert.equal(full.filter(c=>c.kind==='vehicle').length,8);
+  for (const original of first) assert(full.includes(original));
+  engine.setLockedVehiclePool(lockedPool(['guara-cheva'],['volker-alvorada']));
+  const next: RandomCollectible[]=engine.getCollectiblesSnapshot();
+  assert.equal(next.length,16);
+  assert.equal(next.filter(c=>c.kind==='vehicle').length,6);
+  assert(!next.some(c=>['guara-cheva','volker-alvorada'].includes(c.vehicleId ?? '')));
+});
+test('rear touch button persists after pointer release; non-primary touch and keyboard toggle without a duplicate click', () => {
+  let active=false;
+  const make=()=>RearViewButton({active,onChange(v){active=v},cockpit:true});
+  let button=make();
+  const pointer={pointerType:'touch',isPrimary:false,button:0,preventDefault(){},stopPropagation(){}};
+  button.props.onPointerDown(pointer);
+  assert.equal(active,true);
+  assert.equal(button.props.onPointerUp,undefined); // release cannot cancel a toggle
+  button=make();
+  button.props.onClick({detail:1});
+  assert.equal(active,true); // synthetic click after touch must not undo it
+  button.props.onPointerDown(pointer);
+  assert.equal(active,false);
+  make().props.onClick({detail:0});
+  assert.equal(active,true); // keyboard and assistive tech
+});
+test('engine rejects rear-view activation outside gameplay and accepts persistent toggle during races', () => {
+  const e:any=Object.create(AramarEngine.prototype);
+  Object.assign(e,{mode:'title',paused:false,keys:new Set()});
+  assert.equal(e.setRearView(true),false);
+  e.mode='race';
+  assert.equal(e.setRearView(true),true);
+  assert.equal(e.rearViewEnabled,true);
+  e.paused=true;
+  assert.equal(e.setRearView(true),false);
+  e.paused=false;
+  assert.equal(e.setRearView(false),false);
+});
+test('entire map fits both axes of phone and tablet viewport without distorting the aspect', () => {
+  for (const [w,h] of [[924,300],[800,250],[640,200],[960,460],[1280,660],[390,690]]) {
+    for (const ratio of [330/226,16/9]) {
+      const size=fitMapViewport(w,h,ratio)!;
+      assert(size.width<=w && size.height<=h);
+      assert(Math.abs(size.width - size.height*ratio)<ratio+1);
+    }
+  }
+  assert.equal(fitMapViewport(0,300,330/226),null);
+});
+test('all intro chapters retain skip, next, and independently bounded cinematic bars', () => {
+  for (let sceneIdx=0;sceneIdx<INTRO_CUTSCENE_CHAPTERS.length;sceneIdx++) {
+    const markup=renderToStaticMarkup(createElement(IntroCutsceneOverlay,{sceneIdx,sceneProgress:.6,onJumpScene(){},onSkip(){}}));
+    assert(markup.includes('intro-cinematic-top'));
+    assert(markup.includes('intro-cinematic-view'));
+    assert(markup.includes('intro-cinematic-bottom'));
+    assert(markup.includes('Pular Intro'));
+  }
 });

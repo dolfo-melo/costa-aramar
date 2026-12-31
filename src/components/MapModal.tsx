@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Car, Check, Eye, EyeOff, Flag, Fuel, Gauge, Images, MapPin, Navigation, RotateCcw, ShieldAlert, TrendingUp, Trophy, Wrench, X, Zap, ZoomIn, ZoomOut } from 'lucide-react';
 import { CITY_RACERS, type ChampionshipLength, type CityRacer } from '../game/championshipsData';
 import type { MapWaypoint, RandomCollectible } from '../game/engine';
@@ -126,6 +126,12 @@ const FILTERS: Array<{ id: EventFilter; label: string }> = [
   { id: 'barra', label: 'Barra' },
 ];
 
+export function fitMapViewport(width: number, height: number, ratio: number) {
+  if (width <= 0 || height <= 0 || ratio <= 0) return null;
+  const fittedWidth = Math.floor(Math.min(width, height * ratio));
+  return { width: fittedWidth, height: Math.floor(fittedWidth / ratio) };
+}
+
 export function MapModal({
   playerX,
   playerZ,
@@ -150,13 +156,15 @@ export function MapModal({
   wonEvents,
   defeatedRacers,
 }: MapModalProps) {
-  const [tab, setTab] = useState<'map' | 'events' | 'filters'>('map');
+  const [tab, setTab] = useState<'map' | 'events' | 'vehicles' | 'filters'>('map');
   const [filter, setFilter] = useState<EventFilter>('all');
   const [viewMode, setViewMode] = useState<'game' | 'ref'>('game');
   const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [layers, setLayers] = useState<Record<MapLayerKey, boolean>>(() => loadMapLayers());
+  const vehicleTokens = collectibles.filter(col => col.kind === 'vehicle' && col.vehicleId)
+    .sort((a,b) => (a.vehicleName ?? a.label).localeCompare(b.vehicleName ?? b.label, 'pt-BR'));
 
   const toggleLayer = (key: MapLayerKey) => {
     setLayers((prev) => {
@@ -199,18 +207,17 @@ export function MapModal({
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
   const mapInnerRef = useRef<HTMLDivElement | null>(null);
-  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  const [fitSize, setFitSize] = useState<{ width: number; height: number } | null>(null);
   // Measure the available frame instead of sizing from the device width.
   // This also works on Android WebViews without CSS container-query units.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tab !== 'map') return;
     const frame = mapViewportRef.current;
     if (!frame) return;
     const ratio = viewMode === 'game' ? 330 / 226 : 16 / 9;
     const fit = () => {
-      if (!frame.clientWidth || !frame.clientHeight) return;
-      const width = Math.floor(Math.min(frame.clientWidth, frame.clientHeight * ratio));
-      setFitWidth(prev => prev === width ? prev : width);
+      const size = fitMapViewport(frame.clientWidth, frame.clientHeight, ratio);
+      if (size) setFitSize(prev => prev?.width === size.width && prev.height === size.height ? prev : size);
     };
     fit();
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
@@ -525,13 +532,13 @@ export function MapModal({
   return (
     <div className="map-modal-overlay fixed inset-0 z-30 flex items-center justify-center bg-black/80">
       <div className="map-modal-panel flex h-full w-full max-w-6xl min-h-0 flex-col gap-2 overflow-hidden rounded-xl border border-white/15 bg-[#0a0d12] p-2 shadow-2xl sm:p-3">
-        <header className="flex shrink-0 items-center justify-between gap-2">
+        <header className="map-modal-header flex shrink-0 items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 className="font-display truncate text-base font-bold text-white">Costa de Aramar</h2>
             <p className="hidden text-[11px] text-slate-400 sm:block">{wonEvents.length}/{RACE_EVENTS.length} eventos vencidos</p>
           </div>
-          <nav aria-label="Seções do mapa" className="flex min-w-0 items-center gap-1">
-            {([{ id: 'map', label: 'Mapa' }, { id: 'events', label: 'Eventos' }, { id: 'filters', label: 'Filtros' }] as const).map(item => (
+          <nav aria-label="Seções do mapa" className="map-modal-tabs flex min-w-0 items-center gap-1">
+            {([{ id: 'map', label: 'Mapa' }, { id: 'events', label: 'Eventos' }, { id: 'vehicles', label: `Fichas (${vehicleTokens.length})` }, { id: 'filters', label: 'Filtros' }] as const).map(item => (
               <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => setTab(item.id)}
                 className={`min-h-[40px] rounded-lg px-3 text-xs font-bold whitespace-nowrap ${tab === item.id ? 'bg-amber-500 text-slate-950' : 'bg-white/6 text-slate-300'}`}>
                 {item.label}
@@ -543,7 +550,7 @@ export function MapModal({
           </button>
         </header>
         <div className={`${tab === 'map' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-1.5`}>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 px-1">
+          <div className="map-mode-bar flex shrink-0 flex-wrap items-center justify-between gap-1 px-1">
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => { setViewMode('game'); resetZoom(); }}
@@ -646,14 +653,15 @@ export function MapModal({
               onTouchCancel={handleTouchEnd}
               onClick={handleMapClick}
               title="Role para dar zoom · Arraste para mover · Clique para traçar rota GPS"
-              className={`map-fit-viewport relative flex h-full w-full items-center justify-center overflow-hidden rounded select-none touch-none ${zoom > 1.01 ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'}`}
+              className={`map-fit-viewport absolute inset-0 flex items-center justify-center overflow-hidden rounded select-none touch-none ${zoom > 1.01 ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'}`}
               style={{ '--map-ratio': viewMode === 'game' ? 330/226 : 16/9 } as React.CSSProperties}
             >
               <div
                 ref={mapInnerRef}
                 className="map-fit-inner relative flex-none origin-center"
                 style={{
-                  width: fitWidth ?? undefined,
+                  width: fitSize?.width,
+                  height: fitSize?.height,
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 }}
               >
@@ -1249,6 +1257,40 @@ export function MapModal({
               </span>
             </div>
         </div>
+
+        {tab === 'vehicles' && (
+          <section className="custom-scroll min-h-0 flex-1 overflow-y-auto p-1" aria-label="Fichas de veículos disponíveis">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-fuchsia-300">Veículopédia · {vehicleTokens.length} fichas no mundo</h3>
+              <button type="button" className="min-h-[40px] rounded-lg border border-fuchsia-400/40 px-3 text-xs font-bold text-fuchsia-200" onClick={() => {
+                if (!layers.collectibles) toggleLayer('collectibles');
+                resetZoom();
+                setTab('map');
+              }}>Exibir no mapa</button>
+            </div>
+            {vehicleTokens.length === 0 ? (
+              <p className="text-sm text-slate-300">Nenhuma ficha de clássico pendente.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 min-[520px]:grid-cols-2 lg:grid-cols-3">
+                {vehicleTokens.map(col => (
+                  <button key={col.id} type="button" className="flex min-h-[48px] min-w-0 items-center gap-2 rounded-lg border border-white/15 bg-white/5 p-2 text-left" onClick={() => {
+                    if (!layers.collectibles) toggleLayer('collectibles');
+                    onSetWaypoint({ kind: 'custom', id: col.id, label: col.vehicleName ?? col.label, x: col.x, z: col.z, color: '#d946ef' });
+                    resetZoom();
+                    setTab('map');
+                  }}>
+                    <Car className="h-5 w-5 shrink-0 text-fuchsia-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-slate-100">{col.vehicleName ?? col.label}</div>
+                      <div className="text-[10px] text-slate-400">{Math.round(Math.hypot(col.x - playerX, col.z - playerZ))} m</div>
+                    </div>
+                    <Navigation className="h-4 w-4 shrink-0 text-sky-300" aria-label="Marcar GPS" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Events: independent scroll, with the map header/close button always visible. */}
         <div className={`${tab === 'events' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-1.5`}>

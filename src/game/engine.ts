@@ -669,7 +669,7 @@ export class AramarEngine {
   private mode: GameMode = 'title';
   private paused = false;
   private cameraMode: CameraMode = 'chase';
-  private rearViewHeld = false;
+  private rearViewEnabled = false;
   private rearViewWasActive = false;
   private frameId = 0;
   private lastTs = 0;
@@ -2139,29 +2139,42 @@ export class AramarEngine {
   }
 
   public setLockedVehiclePool(pool: LockedVehicleEntry[]): void {
-    this.lockedVehiclePool = pool;
-    const poolById = new Map(pool.map((v) => [v.id, v]));
-    // Remove/replace any existing vehicle collectibles that are now already unlocked
+    // The Veículopédia has one live token for EVERY locked classic (all eight
+    // at the start of a career). Keep existing positions and the world budget
+    // of 16 items; only swap non-vehicle slots when a token is missing.
+    this.lockedVehiclePool = Array.from(new Map(pool.map(v => [v.id, v])).values());
+    const poolById = new Map(this.lockedVehiclePool.map(v => [v.id, v]));
+    const seen = new Set<string>();
     for (let i = this.collectibles.length - 1; i >= 0; i--) {
       const c = this.collectibles[i];
-      if (c.item.kind === 'vehicle' && (!c.item.vehicleId || !poolById.has(c.item.vehicleId))) {
+      if (c.item.kind !== 'vehicle') continue;
+      const id = c.item.vehicleId;
+      if (!id || !poolById.has(id) || seen.has(id)) {
         this.world.worldGroup.remove(c.group);
         this.collectibles.splice(i, 1);
-        this.addOneRandomCollectible();
+      } else {
+        seen.add(id);
       }
     }
-    // Ensure we have up to 6 vehicle collectibles actively hidden when locked vehicles exist
-    const activeVehCount = this.collectibles.filter((c) => c.item.kind === 'vehicle').length;
-    const targetVehCount = Math.min(6, pool.length);
-    for (let k = activeVehCount; k < targetVehCount; k++) {
-      // Swap a cash/crate slot for a vehicle slot so total stays balanced
-      const swapIdx = this.collectibles.findIndex((c) => c.item.kind === 'cash');
-      if (swapIdx >= 0) {
+    const targetVehCount = Math.min(16, this.lockedVehiclePool.length);
+    while (seen.size < targetVehCount) {
+      if (this.collectibles.length >= 16) {
+        const swapIdx = this.collectibles.findIndex(c => c.item.kind !== 'vehicle');
+        if (swapIdx < 0) break;
         this.world.worldGroup.remove(this.collectibles[swapIdx].group);
         this.collectibles.splice(swapIdx, 1);
-        this.addOneRandomCollectible('vehicle');
       }
+      const previous = this.collectibles.length;
+      this.addOneRandomCollectible('vehicle');
+      const item = this.collectibles[this.collectibles.length - 1]?.item;
+      if (this.collectibles.length <= previous || item?.kind !== 'vehicle' || !item.vehicleId) break;
+      seen.add(item.vehicleId);
     }
+    while (this.collectibles.length < 16) this.addOneRandomCollectible('cash');
+  }
+
+  public getCollectiblesSnapshot(): RandomCollectible[] {
+    return this.collectibles.map(c => c.item);
   }
 
   private pickRandomCollectibleSpot(): Vec2 {
@@ -2178,11 +2191,22 @@ export class AramarEngine {
       const offset = minOff + Math.random() * (maxOff - minOff);
       const x = base.x + Math.cos(angle) * offset;
       const z = base.z + Math.sin(angle) * offset;
-      if (isWaterAt(x, z)) continue;
+      if (isWaterAt(x, z) || this.isPointBlocked(x, z, 2.5)) continue;
       if (Math.hypot(x - this.px, z - this.pz) < 110) continue;
       const tooClose = this.collectibles.some((c) => Math.hypot(c.item.x - x, c.item.z - z) < 135);
       if (tooClose) continue;
       return { x, z };
+    }
+    // Prefer a reachable road shoulder/center over placing successive tokens
+    // at the same arbitrary first point if off-road trials were exhausted.
+    for (const road of eligibleRoads) {
+      for (let i = 0; i < road.smoothPoints.length; i += 4) {
+        const { x, z } = road.smoothPoints[i];
+        if (isWaterAt(x, z) || this.isPointBlocked(x, z, 2.5)) continue;
+        if (Math.hypot(x - this.px, z - this.pz) < 110) continue;
+        if (this.collectibles.some(c => Math.hypot(c.item.x - x, c.item.z - z) < 135)) continue;
+        return { x, z };
+      }
     }
     const fallback = eligibleRoads[0]?.smoothPoints[0] ?? { x: 0, z: 0 };
     return { x: fallback.x, z: fallback.z };
@@ -2674,9 +2698,10 @@ export class AramarEngine {
 
   // ==================== PUBLIC API FOR REACT ====================
 
-  public setRearView(active: boolean): void {
-    this.rearViewHeld = active && !this.paused && (this.mode === 'freeroam' || this.mode === 'race');
+  public setRearView(active: boolean): boolean {
+    this.rearViewEnabled = active && !this.paused && (this.mode === 'freeroam' || this.mode === 'race');
     if (!active) this.keys.delete('KeyV');
+    return this.rearViewEnabled;
   }
 
   public setPaused(paused: boolean): void {
@@ -2686,7 +2711,7 @@ export class AramarEngine {
     }
     this.paused = paused;
     if (paused) {
-      this.rearViewHeld = false;
+      this.rearViewEnabled = false;
       this.keys.clear();
       this.touchControls = { throttle: false, brake: false, left: false, right: false, drift: false, nitro: false };
       this.touchSteerAxis = null;
@@ -2695,7 +2720,7 @@ export class AramarEngine {
   }
 
   public setMode(next: GameMode): void {
-    this.rearViewHeld = false;
+    this.rearViewEnabled = false;
     this.rearViewWasActive = false;
     this.keys.delete('KeyV');
     this.rearLightEffects.reset();
@@ -7622,8 +7647,8 @@ export class AramarEngine {
       return;
     }
 
-    // Momentary rear view uses the same renderer/camera, not a second GPU pass.
-    const lookingBack = (this.rearViewHeld || this.keys.has('KeyV')) &&
+    // Toggled touch rear view or held V; same camera and no extra GPU pass.
+    const lookingBack = (this.rearViewEnabled || this.keys.has('KeyV')) &&
       (this.mode === 'freeroam' || this.mode === 'race');
     if (lookingBack) {
       this.rearViewWasActive = true;
@@ -8021,7 +8046,7 @@ export class AramarEngine {
         z: cr.z,
         heading: cr.heading,
       })),
-      collectibles: this.collectibles.map((c) => c.item),
+      collectibles: this.getCollectiblesSnapshot(),
       clockText: this.atmState.clockText,
       timeOfDay: this.timeOfDay,
       fogLevel: this.fogLevel,
