@@ -253,101 +253,62 @@ test('new game confirmation renders save data and independent cancel/confirm but
   assert(!html.includes('title-overlay'));
 });
 
+
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { REGIONAL_ATLAS, REGIONAL_SPRITES, REGIONAL_ROADSIDE_SIGNS, createRegionalArtGeometry, regionalAspect, findRegionalSignPlacement, type RegionalArtId } from '../src/game/regionalArt';
-import { ROAD_NETWORK, isWaterAt, getNearestRoadInfo } from '../src/game/worldLayout';
-import { buildRoadSignageAndPortals } from '../src/game/roadSignage';
-import type { ColliderBox } from '../src/game/proceduralCity';
+import { REGIONAL_ATLAS, REGIONAL_SPRITES, getRegionalDrawSlices, getRegionalArtId, REGIONAL_SPLASH_MS, REGIONAL_SETTLE_MS, type RegionalArtId } from '../src/game/regionalArt';
+import { CITIES, ROAD_NETWORK, getZoneAt, getSurfaceAt } from '../src/game/worldLayout';
 
-test('regional art contains all seven identities and original transparent PNG bytes', () => {
+test('all seven regional splashes use the exact transparent original image and bounded pixel slices', () => {
   const atlas = readFileSync(new URL('../public/assets/regions/regional-graffiti.png', import.meta.url));
   assert.equal(atlas.readUInt32BE(16), REGIONAL_ATLAS.width);
   assert.equal(atlas.readUInt32BE(20), REGIONAL_ATLAS.height);
-  assert.equal(atlas[25], 6); // PNG truecolor with alpha
+  assert.equal(atlas[25], 6);
   assert.equal(createHash('sha256').update(atlas).digest('hex'), 'dc9ddbcc98850e2cea13262133617f21d4c74e829f022411a86a684a8aa4ad9e');
   assert.equal(Object.keys(REGIONAL_SPRITES).length, 7);
   for (const id of Object.keys(REGIONAL_SPRITES) as RegionalArtId[]) {
-    const geo = createRegionalArtGeometry(id);
-    const uv = geo.getAttribute('uv');
-    const pos = geo.getAttribute('position');
-    assert.equal(uv.count, pos.count);
-    assert.equal(pos.count, REGIONAL_SPRITES[id].slices.length * 4);
-    geo.computeBoundingBox();
-    const size = geo.boundingBox!.getSize(new THREE.Vector3());
-    assert(Math.abs(size.x / size.y - regionalAspect(id)) < 0.04);
-    for (let i = 0; i < uv.count; i++) {
-      assert(uv.getX(i) >= 0 && uv.getX(i) <= 1);
-      assert(uv.getY(i) >= 0 && uv.getY(i) <= 1);
-      assert.equal(geo.getAttribute('normal').getZ(i), 1);
+    const [left, top, right, bottom] = REGIONAL_SPRITES[id].bounds;
+    const slices = getRegionalDrawSlices(id);
+    assert(slices.length > 0);
+    for (const { sx, sy, w, h, dx, dy } of slices) {
+      assert(w > 0 && h > 0);
+      assert(sx >= left && sx + w <= right);
+      assert(sy >= top && sy + h <= bottom);
+      assert(dx >= 0 && dx + w <= right - left);
+      assert(dy >= 0 && dy + h <= bottom - top);
     }
-    geo.dispose();
   }
 });
 
-test('six regional roadside panels fit on dry clear shoulders away from the road ribbon', () => {
-  for (const spec of REGIONAL_ROADSIDE_SIGNS) {
-    const road = ROAD_NETWORK.find(r => r.id === spec.roadId)!;
-    assert(road);
-    const width = 3.8 * regionalAspect(spec.id) + 0.38;
-    const pose = findRegionalSignPlacement(road, spec.t, width, 0.22);
-    assert(pose, spec.id + ' could not be positioned');
-    const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
-    for (const lx of [-width / 2, 0, width / 2]) {
-      for (const lz of [-0.11, 0, 0.11]) {
-        const x = pose.x + lx * c + lz * s, z = pose.z - lx * s + lz * c;
-        assert(!isWaterAt(x, z));
-        assert(getNearestRoadInfo(x, z).dist >= 2);
-      }
-    }
-    // A large obstruction must cause rejection instead of placing the sign inside it.
-    assert.equal(findRegionalSignPlacement(road, spec.t, width, 0.22, [
-      {minX:-5000,maxX:5000,minZ:-5000,maxZ:5000},
-    ]), null);
+test('regional identity resolves each city, coastline, rural area, mountain and circular highway', () => {
+  for (const city of CITIES) {
+    assert.equal(getRegionalArtId(city.name, city.center.x, city.center.z), city.id);
   }
+  assert.equal(getRegionalArtId('Orla de Aramar', 800, 380), 'aramar');
+  assert.equal(getRegionalArtId('Zona Rural · Morro da Serra', -1550, -350), 'serra');
+  assert.equal(getRegionalArtId('Zona Rural · Sertão Norte', 0, -1050), 'rural');
+  const loop = ROAD_NETWORK.find(road => road.id === 'rodovia-circular')!;
+  const point = loop.smoothPoints.find(p => !getZoneAt(p.x, p.z) && getSurfaceAt(p.x, p.z) === 'highway');
+  assert(point);
+  assert.equal(getRegionalArtId('Rodovia Circular SE-100', point.x, point.z), 'se-200');
 });
 
-test('existing portals and directional boards are retained; every new face shares one atlas and material', () => {
-  const previousDoc = globalThis.document;
-  const load = THREE.TextureLoader.prototype.load;
-  const texture = new THREE.Texture({width: REGIONAL_ATLAS.width, height: REGIONAL_ATLAS.height} as HTMLImageElement);
-  let finish: ((texture: THREE.Texture<HTMLImageElement>) => void) | undefined;
-  let loadCount = 0;
-  const ctx = { fillRect(){}, strokeRect(){}, fillText(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){} };
-  const resources: { dispose: () => void }[] = [];
-  const worldGroup = new THREE.Group();
-  const colliders: ColliderBox[] = [];
-  try {
-    Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-      createElement() { return { width: 0, height: 0, getContext() { return ctx; } }; },
-    } });
-    THREE.TextureLoader.prototype.load = function(url, onLoad) {
-      assert(url.endsWith(REGIONAL_ATLAS.path));
-      loadCount++;
-      finish = onLoad;
-      return texture;
-    };
-    buildRoadSignageAndPortals({worldGroup, colliders, track<T extends {dispose:()=>void}>(r: T): T { resources.push(r); return r; }});
-    const cityPortals = worldGroup.getObjectByName('city_portals')!;
-    assert.equal(cityPortals.children.length, 13);
-    assert(worldGroup.getObjectByName('directional_signs')!.children.length > 0);
-    assert.equal(worldGroup.getObjectByName('regional_identity_panels')!.children.length, 6);
-    const artwork: THREE.Mesh[] = [];
-    worldGroup.traverse(o => { if (o.name.startsWith('regional_art_')) artwork.push(o as THREE.Mesh); });
-    assert.equal(artwork.length, 25); // 13 portals and six double-sided panels
-    assert.equal(loadCount, 1);
-    assert(artwork.every(o => !o.visible));
-    assert.equal(new Set(artwork.map(o => o.material)).size, 1);
-    const mat = artwork[0].material as THREE.MeshStandardMaterial;
-    assert.equal(mat.map, texture);
-    assert.equal(mat.emissiveMap, texture);
-    assert(mat.alphaTest > 0);
-    finish!(texture);
-    assert(artwork.every(o => o.visible));
-    assert.equal(new Set(artwork.map(o => o.name)).size, 7);
-  } finally {
-    THREE.TextureLoader.prototype.load = load;
-    Object.defineProperty(globalThis, 'document', {configurable:true, value: previousDoc});
-    resources.forEach(r => r.dispose());
-  }
+test('regional splash displays for two seconds with short boundary stabilization and no physical signage', () => {
+  assert.equal(REGIONAL_SPLASH_MS, 2000);
+  assert.equal(REGIONAL_SETTLE_MS, 300);
+  const signage = readFileSync(new URL('../src/game/roadSignage.ts', import.meta.url), 'utf8');
+  assert(!signage.includes('regionalArt'));
+  const component = readFileSync(new URL('../src/components/RegionalSplash.tsx', import.meta.url), 'utf8');
+  assert.match(component, /candidate === lastRegion.current/);
+  assert.match(component, /setTimeout\(\(\) => setShown\(null\), REGIONAL_SPLASH_MS\)/);
+});
+
+test('landscape HUD stretches full width and anchors controls to opposing flanks with centered telemetry', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.match(css, /\.driving-hud \{[^}]*width: 100%/);
+  assert.match(css, /\.driving-hud \{[^}]*grid-template-columns: minmax\(0,1fr\)[^}]*justify-content: stretch/);
+  assert.match(css, /\.touch-deck-landscape-phone \{[^}]*grid-template-columns: minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+  assert.match(css, /\.touch-deck-landscape-phone \.touch-left \{ justify-self: start/);
+  assert.match(css, /\.touch-deck-landscape-phone \.touch-right \{ justify-self: end/);
+  assert.match(css, /\.regional-splash \{[^}]*left: 50%[^}]*pointer-events: none/);
 });

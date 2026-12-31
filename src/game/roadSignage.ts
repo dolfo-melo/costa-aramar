@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { makeCircleCollider, makeObbCollider, type ColliderBox } from './proceduralCity';
-import { createRegionalArtAtlas, findRegionalSignPlacement, regionalAspect, REGIONAL_ROADSIDE_SIGNS } from './regionalArt';
+import { makeCircleCollider, type ColliderBox } from './proceduralCity';
 import {
   CITIES,
   ROAD_NETWORK,
@@ -325,7 +324,6 @@ export function buildRoadSignageAndPortals({
 }: RoadSignageOptions): void {
   const cityById = new Map<CityZone['id'], CityZone>(CITIES.map((c) => [c.id, c]));
   const roadById = new Map(ROAD_NETWORK.map((r) => [r.id, r]));
-  const regionalArt = createRegionalArtAtlas(track);
 
   const galvanizedMat = track(
     new THREE.MeshStandardMaterial({
@@ -354,7 +352,6 @@ export function buildRoadSignageAndPortals({
   portalGroup.name = 'city_portals';
 
   const portalBoardCache = new Map<string, THREE.MeshStandardMaterial>();
-  const regionalBackingMats = new Map<CityZone['id'], THREE.MeshStandardMaterial>();
   const getPortalBoardMat = (
     kicker: string,
     title: string,
@@ -573,22 +570,6 @@ export function buildRoadSignageAndPortals({
     const frontBoard = new THREE.Mesh(boardGeo, welcomeMat);
     frontBoard.position.set(0, beamClearance + beamH * 0.5, 0.72);
     group.add(frontBoard);
-
-    // Keep the welcome board as a fallback until the shared art has loaded.
-    // Its backing, dimensions and portal structure stay intact. The exit
-    // face and all directional road signs retain the original information.
-    let identityBacking = regionalBackingMats.get(cfg.cityId);
-    if (!identityBacking) {
-      identityBacking = track(new THREE.MeshStandardMaterial({
-        color: style.boardBg, roughness: 0.85, metalness: 0.05,
-      }));
-      regionalBackingMats.set(cfg.cityId, identityBacking);
-    }
-    const art = regionalArt.mount(cfg.cityId, boardW * 0.94, boardH * 0.94, () => {
-      frontBoard.material = identityBacking!;
-    });
-    art.position.set(0, frontBoard.position.y, 0.735);
-    group.add(art);
 
     // Rear signboard (exiting city: "BOA VIAGEM")
     const exitMat = getPortalBoardMat(
@@ -1068,50 +1049,4 @@ export function buildRoadSignageAndPortals({
   });
 
   worldGroup.add(signsGroup);
-
-  // ==================== 3. REGIONAL IDENTITY PANELS ====================
-  // The highway/terrain panels sit beyond the shoulder, not across the
-  // driving line. Reuse the single atlas and a few inexpensive static meshes.
-  const identityGroup = new THREE.Group();
-  identityGroup.name = 'regional_identity_panels';
-  const panelBacking = track(new THREE.MeshStandardMaterial({
-    color: 0x20252b, roughness: 0.92, metalness: 0.03,
-  }));
-  const panelPostGeo = track(new THREE.BoxGeometry(0.22, 3.1, 0.25));
-  const panelGeos = new Map<string, THREE.BoxGeometry>();
-  for (const spec of REGIONAL_ROADSIDE_SIGNS) {
-    const road = roadById.get(spec.roadId);
-    if (!road) continue;
-    const artHeight = 3.8;
-    const artWidth = artHeight * regionalAspect(spec.id);
-    const width = artWidth + 0.38, height = artHeight + 0.38, depth = 0.22;
-    const pose = findRegionalSignPlacement(road, spec.t, width, depth, colliders);
-    if (!pose) continue;
-    const panel = new THREE.Group();
-    panel.name = `regional_panel_${spec.id}`;
-    panel.position.set(pose.x, pose.groundY, pose.z);
-    panel.rotation.y = pose.yaw;
-
-    let geo = panelGeos.get(spec.id);
-    if (!geo) { geo = track(new THREE.BoxGeometry(width, height, depth)); panelGeos.set(spec.id, geo); }
-    const backing = new THREE.Mesh(geo, panelBacking);
-    backing.position.y = 4.7;
-    panel.add(backing);
-    for (const x of [-width * 0.32, width * 0.32]) {
-      const post = new THREE.Mesh(panelPostGeo, galvanizedMat);
-      post.position.set(x, 1.55, 0);
-      panel.add(post);
-      const cos = Math.cos(pose.yaw), sin = Math.sin(pose.yaw);
-      colliders.push(makeObbCollider(pose.x + x * cos, pose.z - x * sin, 0.28, 0.3, pose.yaw));
-    }
-    const front = regionalArt.mount(spec.id, artWidth, artHeight);
-    front.position.set(0, backing.position.y, depth / 2 + 0.012);
-    panel.add(front);
-    const back = regionalArt.mount(spec.id, artWidth, artHeight);
-    back.position.set(0, backing.position.y, -depth / 2 - 0.012);
-    back.rotation.y = Math.PI;
-    panel.add(back);
-    identityGroup.add(panel);
-  }
-  worldGroup.add(identityGroup);
 }

@@ -313,7 +313,7 @@ export function TouchControls({
       )}
 
       {/* Dual-Hand Control Deck: Generous separation between ALL buttons, never crammed */}
-      <div className="touch-deck-row relative flex w-full items-end justify-between gap-3 min-[390px]:gap-5">
+      <div className={`touch-deck-row relative flex w-full items-end justify-between gap-3 min-[390px]:gap-5 ${!isPortrait && !isTablet ? 'touch-deck-landscape-phone' : ''}`}>
         {/* LEFT HAND: NOS comfortably above + separated ESQ / DIR buttons */}
         <div className={`touch-left pointer-events-auto flex flex-col items-start touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
           <div className="flex items-end gap-2">
@@ -381,7 +381,7 @@ export function TouchControls({
 
         {/* CENTER (Phone Landscape ONLY): ultra-compact telemetry pill so right side stays low & road stays open */}
         {!isPortrait && !isTablet && (
-          <div className="touch-speedo pointer-events-none flex min-w-0 items-center gap-2 rounded-xl border border-white/15 bg-[#0a0d12]/82 px-2.5 py-1.5 shadow-lg backdrop-blur-sm max-[565px]:absolute max-[565px]:left-1/2 max-[565px]:top-0 max-[565px]:-translate-x-1/2">
+          <div className="touch-speedo pointer-events-none flex min-w-0 items-center gap-2 rounded-xl border border-white/15 bg-[#0a0d12]/82 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
             <div className="flex items-baseline gap-1">
               <span className="font-display font-mono-nums text-lg font-bold italic leading-none text-white">
                 {String(speedKmh).padStart(3, '0')}

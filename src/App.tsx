@@ -52,6 +52,7 @@ import { NewGameConfirmation } from './components/NewGameConfirmation';
 import { SplashScreen } from './components/SplashScreen';
 import { StarterSelectOverlay } from './components/StarterSelectOverlay';
 import { TouchControls, type TouchActionKey } from './components/TouchControls';
+import { RegionalSplash } from './components/RegionalSplash';
 import {
   AramarEngine,
   type FogLevel,
@@ -1501,6 +1502,13 @@ export default function App() {
     <div className={`relative h-full w-full overflow-hidden bg-[#090b0f] ${isPhoneLandscape ? 'phone-landscape' : ''} ${device.isTablet && device.hasTouch ? 'tablet-performance-ui' : ''}`}>
       {/* Dedicated isolated WebGL canvas container */}
       <div ref={mountRef} className="fixed inset-0 z-0 touch-none" />
+
+      <RegionalSplash
+        active={engineReady && overlay === 'none' && !loadingRace && !screenLoading && !hud.race?.introActive && !hud.takedownActive && !hud.crashActive}
+        city={hud.currentCity}
+        x={hud.playerX}
+        z={hud.playerZ}
+      />
 
       {/* TITLE SCREEN OVERLAY (open 3D golden-hour Orla scene remains visible!) */}
       {overlay === 'title' && (
