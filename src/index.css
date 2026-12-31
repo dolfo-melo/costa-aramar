@@ -430,10 +430,60 @@
   .race-loading .race-loading-footer button { min-height: 40px; font-size: 11px; padding: 4px 10px; }
 }
 
+/* Regional entry art is independent from the cockpit layout and never intercepts touches. */
+.regional-splash {
+  position: fixed;
+  z-index: 11;
+  top: max(8px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.regional-splash-art {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(34vw, 340px);
+  max-height: min(17dvh, 130px);
+  object-fit: contain;
+  filter: drop-shadow(0 2px 5px #0009);
+  animation: regional-splash-in-out 2s ease both;
+}
+@keyframes regional-splash-in-out {
+  0% { opacity: 0; transform: scale(.94); }
+  8%, 90% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .regional-splash-art { animation: none; }
+}
+@media (orientation: portrait), (orientation: landscape) and (max-width: 680px) {
+  .regional-splash { top: calc(max(8px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 38px); }
+  .regional-splash-art { max-width: min(44vw, 250px); max-height: min(15dvh, 100px); }
+}
+
+/* Explicit stretch prevents the implicit grid column from shrink-wrapping
+   the HUD when justify-between is inherited from the desktop flex layout. */
+.driving-hud { box-sizing: border-box; width: 100%; min-width: 0; }
+.driving-top, .driving-center, .touch-deck, .touch-deck-row { width: 100%; min-width: 0; max-width: 100%; }
+@media (orientation: landscape) {
+  .touch-deck-landscape-phone {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+    align-items: end;
+    justify-content: stretch;
+    justify-items: center;
+    gap: 5px;
+  }
+  .touch-deck-landscape-phone .touch-left { justify-self: start; }
+  .touch-deck-landscape-phone .touch-right { justify-self: end; }
+  .touch-deck-landscape-phone .touch-speedo { position: static; justify-self: center; }
+}
+
 /* Cockpit: separate bounded top and bottom, height-responsive controls.
    The center is left for the road and race notices. */
 @media (orientation: landscape) and (max-height: 599px) {
-  .driving-hud { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 2px; padding-top: max(5px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top,0px)); padding-bottom: max(5px, env(safe-area-inset-bottom,0px), var(--safe-area-inset-bottom,0px)); }
+  .driving-hud { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; justify-content: stretch; justify-items: stretch; gap: 2px; padding-top: max(5px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top,0px)); padding-bottom: max(5px, env(safe-area-inset-bottom,0px), var(--safe-area-inset-bottom,0px)); }
   .driving-top { min-height: 0; max-height: 55dvh; }
   .driving-top-left, .driving-top-right { max-height: 54dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .driving-top-left { min-width: 0; max-width: 45%; }
@@ -459,7 +509,7 @@
 @media (orientation: landscape) and (max-height: 340px) {
   .driving-top { max-height: 49dvh; }
   .driving-top-left,.driving-top-right { max-height: 48dvh; }
-  .touch-speedo { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); padding: 4px 6px; gap: 4px; }
+  .touch-speedo { padding: 4px 6px; gap: 4px; }
   .touch-speedo > div:last-child { display: none; }
   .driving-minimap canvas { max-height: 66px; object-fit: contain; }
 }
@@ -467,6 +517,20 @@
 @media (orientation: landscape) and (max-width: 540px) {
   .race-loading .race-loading-header { grid-template-columns: minmax(0,1fr); gap: 4px; }
   .race-loading .race-loading-metrics { border-left: 0; padding: 0; grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .touch-speedo { position: absolute; bottom: 0; top: auto; left: 50%; transform: translateX(-50%); padding: 3px 5px; }
-  .touch-speedo > div:last-child { display: none; }
+
+}
+
+/* On unusually narrow landscape viewports, move only telemetry above the
+   two thumb groups, with no overlap or loss of pedal hit targets. */
+@media (orientation: landscape) and (max-width: 600px) {
+  .touch-deck-landscape-phone { display: flex; justify-content: space-between; }
+  .touch-deck-landscape-phone .touch-speedo {
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    padding: 3px 5px; gap: 4px;
+  }
+  .touch-deck-landscape-phone .touch-speedo > div:last-child { display: none; }
+}
+@media (orientation: landscape) and (max-width: 430px) {
+  .touch-deck-landscape-phone { padding-top: 30px; }
+  .touch-deck-landscape-phone .touch-speedo { bottom: auto; top: 0; }
 }
