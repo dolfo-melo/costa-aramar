@@ -763,7 +763,7 @@ export function buildRoadSignageAndPortals({
       header: 'SE-065 · Zona Rural',
       lines: [
         { arrow: '↑', text: 'Serra Alta', dist: '450 m' },
-        { arrow: '↖', text: 'Morro Noroeste', dist: '1.0 km' },
+        { arrow: '↖', text: 'Morro Jerônimo', dist: '1.0 km' },
       ],
     },
     {
@@ -910,7 +910,7 @@ export function buildRoadSignageAndPortals({
       travelDirX: 0.95,
       travelDirZ: 0.3,
       theme: 'tourist',
-      header: 'Morro Noroeste',
+      header: 'Morro Jerônimo',
       lines: [
         { arrow: '↑', text: 'Sertão Norte', dist: '900 m' },
         { arrow: '→', text: 'São Jerônimo', dist: formatDistFrom(-1015, -985, sj.center.x, sj.center.z) },

@@ -139,7 +139,7 @@ const RAW_STUNT_RAMPS: StuntRamp[] = [
   {
     id: 'ramp-morro-nw',
     name: 'Salto do Morro Noroeste',
-    region: 'Morro Noroeste',
+    region: 'Morro Jerônimo',
     x: -1045,
     z: -955,
     yaw: Math.PI * 0.52,
@@ -265,7 +265,7 @@ export const SMASH_BILLBOARDS: SmashBillboard[] = [
   { id: 'bb-sj-2', name: 'Outdoor Subida Oeste', region: 'São Jerônimo', x: -1315, z: 185, yaw: -0.25, reward: 1700, accentColor: '#fb7185', slogan: 'QUEBRE!' },
   { id: 'bb-sj-3', name: 'Outdoor Vale Sul', region: 'São Jerônimo', x: -975, z: 332, yaw: -0.65, reward: 1800, accentColor: '#f97316', slogan: 'ACELERA!' },
   { id: 'bb-sj-4', name: 'Outdoor Encosta Norte', region: 'São Jerônimo', x: -1278, z: -348, yaw: Math.PI * 0.92, reward: 1800, accentColor: '#eab308', slogan: 'MANCOS!' },
-  { id: 'bb-sj-5', name: 'Outdoor Morro NW', region: 'Morro Noroeste', x: -992, z: -958, yaw: -Math.PI * 0.5, reward: 2200, accentColor: '#ec4899', slogan: 'INSANO!' },
+  { id: 'bb-sj-5', name: 'Outdoor Morro NW', region: 'Morro Jerônimo', x: -992, z: -958, yaw: -Math.PI * 0.5, reward: 2200, accentColor: '#ec4899', slogan: 'INSANO!' },
 
   // Imaculada das Pedras & North Rural
   { id: 'bb-imac-1', name: 'Outdoor Pátio Industrial', region: 'Imaculada', x: -112, z: -905, yaw: -Math.PI * 0.5, reward: 2000, accentColor: '#c084fc', slogan: 'DESTRUA!' },

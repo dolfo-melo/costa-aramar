@@ -179,8 +179,8 @@ export const PHOTO_SPOTS: PhotoSpot[] = [
   {
     id: 'serra-oeste',
     tag: '07 · Zona Rural',
-    name: 'Mirante da Serra Alta (Morro Oeste)',
-    region: 'Serra do Jerônimo',
+    name: 'Mirante da Serra Alta (Morro Jerônimo)',
+    region: 'Morro Jerônimo',
     description: 'Estradas de terra na serra oeste junto à capelinha branca, celeiros, pastos e encostas verdes.',
     pos: { x: -1565, z: 10 },
     camPos: [-1695, 58, 125],
@@ -191,8 +191,8 @@ export const PHOTO_SPOTS: PhotoSpot[] = [
   {
     id: 'crista-norte',
     tag: '08 · Zona Rural',
-    name: 'Mirante da Crista do Morro Norte',
-    region: 'Morro Noroeste',
+    name: 'Mirante da Crista Norte do Morro Jerônimo',
+    region: 'Morro Jerônimo',
     description: 'Vista alta da trilha de terra da crista norte, fazendas de montanha e a rodovia lá embaixo.',
     pos: { x: -970, z: -1015 },
     camPos: [-1235, 68, -1105],
@@ -754,6 +754,25 @@ export function getZoneAt(x: number, z: number): ZoningDistrict | null {
   return null;
 }
 
+/** A narrow urban fringe includes the roads running along district borders.
+ * Exact zoning always wins; shared edges cannot toggle between districts. */
+export function getUrbanDistrictAt(x: number, z: number, margin = 12): ZoningDistrict | null {
+  const exact = getZoneAt(x, z);
+  if (exact) return exact;
+  let result: ZoningDistrict | null = null;
+  let closest = margin;
+  for (const zb of ZONE_BOUNDS) {
+    if (x < zb.minX - margin || x > zb.maxX + margin || z < zb.minZ - margin || z > zb.maxZ + margin) continue;
+    const poly = zb.district.polygon;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const dist = distToSegment(x, z, a.x, a.z, b.x, b.z);
+      if (dist < closest) { closest = dist; result = zb.district; }
+    }
+  }
+  return result;
+}
+
 // ==================== WATER BODIES (RIO ARAMAR, MANGUEZAL & ATLANTIC OCEAN) ====================
 const RIO_ARAMAR_MAIN: Vec2[] = [
   { x: -1520, z: 1020 },
@@ -840,7 +859,7 @@ export const HIGHWAY_LOOP: Vec2[] = [
   { x: -215, z: -915 },
   { x: -535, z: -945 },
   { x: -820, z: -855 },
-  // Descending West SE-065 along Serra do Jerônimo backdrop
+  // Descending West SE-065 along Morro Jerônimo backdrop
   { x: -1025, z: -640 },
   { x: -1305, z: -355 },
   { x: -1440, z: -45 },
@@ -2049,7 +2068,7 @@ const DIRT_ROADS: RawRoadDef[] = [
   },
   {
     id: 'estrada-terra-morro-oeste',
-    name: 'Estrada da Serra Alta (Morro Oeste)',
+    name: 'Estrada da Serra Alta (Morro Jerônimo)',
     points: [
       { x: -1430, z: 220 },
       { x: -1545, z: 165 },
@@ -2415,6 +2434,7 @@ function sampleStraightPolyline(pts: Vec2[], stepMeters = 20): Vec2[] {
 
 // ==================== FAST SPATIAL HASH FOR ROAD SEGMENTS ====================
 interface SpatialRoadSeg {
+  roadId: string;
   ax: number;
   az: number;
   bx: number;
@@ -2435,6 +2455,7 @@ ROAD_NETWORK.forEach((road) => {
     const a = pts[i];
     const b = pts[(i + 1) % pts.length];
     const seg: SpatialRoadSeg = {
+      roadId: road.id,
       ax: a.x,
       az: a.z,
       bx: b.x,
@@ -2461,6 +2482,24 @@ ROAD_NETWORK.forEach((road) => {
     }
   }
 });
+
+/** Identify the actual road occupied by the player. A road counts only inside
+ * its paved ribbon, never from the nearest road in surrounding countryside.
+ * At junctions choose the nearest centerline (not the widest road). */
+export function getOccupiedRoadId(x: number, z: number): string | null {
+  const bucket = roadSpatialMap.get(`${Math.floor(x / CELL_SIZE)},${Math.floor(z / CELL_SIZE)}`);
+  let bestId: string | null = null;
+  let bestDistance = Infinity;
+  if (bucket) for (const s of bucket) {
+    const distance = distToSegment(x, z, s.ax, s.az, s.bx, s.bz);
+    if (distance <= s.halfW && (distance < bestDistance - 0.01 ||
+      (Math.abs(distance - bestDistance) <= 0.01 && bestId === 'rodovia-circular' && s.roadId !== bestId))) {
+      bestDistance = distance;
+      bestId = s.roadId;
+    }
+  }
+  return bestId;
+}
 
 export function getNearestRoadInfo(x: number, z: number): { dist: number; yaw: number; roadWidth: number } {
   const key = `${Math.floor(x / CELL_SIZE)},${Math.floor(z / CELL_SIZE)}`;
@@ -2604,7 +2643,7 @@ export function isInsideAutodromoComplex(x: number, z: number): boolean {
   return pointInPoly(x, z, AUTODROMO_COMPLEX_POLY);
 }
 
-// Background & Rural Foothill Mountain Range (Serra do Jerônimo surrounding the West & NW rural zone)
+// Background & Rural Foothill Mountain Range (Morro Jerônimo surrounding the West & NW rural zone)
 export function getTerrainHeightAt(x: number, z: number): number {
   let rawH = 0;
 
@@ -3504,7 +3543,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Difícil',
     laps: 1,
     reward: 18500,
-    description: 'De ponta a ponta no mapa: desça a Serra do Jerônimo, atravesse Aramar e termine na Praia do Sol!',
+    description: 'De ponta a ponta no mapa: desça a Morro Jerônimo, atravesse Aramar e termine na Praia do Sol!',
     closed: false,
     mapPos: { x: -1440, z: -45 },
     opponents: ['guara-tempest', 'austrino-cuguar', 'norland-axis'],
@@ -3711,8 +3750,8 @@ const RAW_RACES: RawRaceDef[] = [
   },
   {
     id: 'subida-morro-oeste',
-    name: 'Rali da Zona Rural do Morro',
-    city: 'Serra do Jerônimo (Morro)',
+    name: 'Rali da Zona Rural do Morro Jerônimo',
+    city: 'Morro Jerônimo',
     type: 'Off-Road',
     difficulty: 'Médio',
     laps: 2,
@@ -3735,7 +3774,7 @@ const RAW_RACES: RawRaceDef[] = [
   {
     id: 'circuito-crista-morro',
     name: 'Desafio da Crista do Morro',
-    city: 'Morro Oeste → Imaculada',
+    city: 'Morro Jerônimo → Imaculada',
     type: 'Off-Road',
     difficulty: 'Difícil',
     laps: 1,
@@ -4215,7 +4254,7 @@ const RAW_RACES: RawRaceDef[] = [
   {
     id: 'sprint-morro-costa-sw',
     name: 'Baixada do Morro → Costa Sudoeste',
-    city: 'Morro Oeste → Costa Sudoeste',
+    city: 'Morro Jerônimo → Costa Sudoeste',
     type: 'Ponto a Ponto',
     difficulty: 'Médio',
     laps: 1,

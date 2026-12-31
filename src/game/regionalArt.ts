@@ -1,4 +1,4 @@
-import { getSurfaceAt, getZoneAt } from './worldLayout';
+import { CITIES, getOccupiedRoadId, getUrbanDistrictAt, isInsideAutodromoComplex } from './worldLayout';
 
 /** Original user-supplied image. One transparent atlas, decoded once for the HUD. */
 export const REGIONAL_ATLAS = {
@@ -21,7 +21,7 @@ export const REGIONAL_SPRITES = {
   'sao-jeronimo': { label: 'São Jerônimo', bounds: [886, 0, 1740, 328], slices: [[886, 0, 1740, 328]] },
   imaculada: { label: 'Imaculada das Pedras', bounds: [14, 321, 875, 616], slices: [[665, 321, 722, 329], [175, 327, 250, 329], [14, 329, 875, 608], [255, 608, 640, 616]] },
   'barra-mangues': { label: 'Barra dos Mangues', bounds: [884, 329, 1774, 602], slices: [[884, 329, 1774, 602]] },
-  serra: { label: 'Serra do Jerônimo', bounds: [0, 607, 610, 887], slices: [[0, 607, 245, 616], [0, 616, 610, 887]] },
+  serra: { label: 'Morro Jerônimo', bounds: [0, 607, 610, 887], slices: [[0, 607, 245, 616], [0, 616, 610, 887]] },
   'se-200': { label: 'Rodovia Circular SE-200', bounds: [610, 610, 1158, 887], slices: [[610, 610, 1158, 887]] },
   rural: { label: 'Zona Rural', bounds: [1158, 601, 1774, 887], slices: [[1158, 601, 1774, 887]] },
 } as const satisfies Record<string, RegionalSprite>;
@@ -37,18 +37,56 @@ export function regionalAspect(id: RegionalArtId): number {
 export const REGIONAL_SPLASH_MS = 2000;
 export const REGIONAL_SETTLE_MS = 300;
 
-/** Use the actual district and road surface, with the engine's aliases for
- * suburban/shore areas; the highway has its own regional identity. */
-export function getRegionalArtId(city: string, x: number, z: number): RegionalArtId {
-  const district = getZoneAt(x, z);
-  if (district) return district.cityId;
-  if (getSurfaceAt(x, z) === 'highway') return 'se-200';
-  if (city === 'Aramar' || city === 'Orla de Aramar' || city === 'Autódromo Costa de Aramar') return 'aramar';
-  if (city === 'São Jerônimo') return 'sao-jeronimo';
-  if (city === 'Imaculada das Pedras') return 'imaculada';
-  if (city === 'Barra dos Mangues') return 'barra-mangues';
-  if (city.includes('Morro da Serra') || x < -1280 || (z < -860 && x < -520)) return 'serra';
-  return 'rural';
+export const CIRCULAR_SETTLE_MS = 850;
+
+export interface DrivingRegion {
+  id: RegionalArtId;
+  label: string;
+}
+
+const CITY_NAMES = Object.fromEntries(CITIES.map(city => [city.id, city.name]));
+const MORRO_NAME = 'Morro Jerônimo';
+
+/** Shared HUD/banner geofence. Urban territory has priority over any road,
+ * including the parts of the loop bordering Aramar's extended coastline. */
+export function getDrivingRegionAt(x: number, z: number): DrivingRegion {
+  if (isInsideAutodromoComplex(x, z)) return { id: 'aramar', label: 'Autódromo Costa de Aramar' };
+
+  const district = getUrbanDistrictAt(x, z);
+  const aramarOrla =
+    (z > 915 && z < 985 && x > -280 && x < 660) ||
+    (x > 590 && x < 900 && z > 450 && z < 985) ||
+    (x > 730 && x < 990 && z >= 220 && z <= 465);
+  const aramarSul = x > -380 && x < 610 && z >= 655 && z <= 920;
+  if (district) {
+    return {
+      id: district.cityId,
+      label: district.cityId === 'aramar' && (aramarOrla || district.id.includes('orla'))
+        ? 'Orla de Aramar' : CITY_NAMES[district.cityId],
+    };
+  }
+  if (aramarOrla || aramarSul) return { id: 'aramar', label: aramarOrla ? 'Orla de Aramar' : 'Aramar' };
+
+  // Outside urban territory only, test the precise road ID, not the nearby
+  // road, the surface label, a generic district fallback, or a highway name.
+  if (getOccupiedRoadId(x, z) === 'rodovia-circular') {
+    return { id: 'se-200', label: 'Rodovia Circular SE-100' };
+  }
+
+  if (x < -1280 || (z < -860 && x < -520) ||
+    (x < -820 && z < -330 && z > -860)) {
+    return { id: 'serra', label: MORRO_NAME };
+  }
+  if (z < -860 && x >= -520 && x < 420) return { id: 'rural', label: 'Zona Rural · Sertão Norte' };
+  if (z < -740 && x >= 420) return { id: 'rural', label: 'Zona Rural · Delta & Barra' };
+  if (z > 700 && x > -1060 && x < -380) return { id: 'rural', label: 'Zona Rural · Várzea Sul' };
+  if (Math.abs(z + 180) < 170 && x > -480 && x < 580) return { id: 'rural', label: 'Zona Rural · Vale Central' };
+  return { id: 'rural', label: 'Zona Rural' };
+}
+
+/** A passing crossing must not trigger a full highway entry announcement. */
+export function regionalSettleTime(id: RegionalArtId): number {
+  return id === 'se-200' ? CIRCULAR_SETTLE_MS : REGIONAL_SETTLE_MS;
 }
 
 /** Draw each source slice in its original position within the sprite bounds,
