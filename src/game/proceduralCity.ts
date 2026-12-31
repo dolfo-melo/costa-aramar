@@ -218,6 +218,27 @@ export function generateProceduralCity(
   const unitBox = track(new THREE.BoxGeometry(1, 1, 1));
   const hipRoofGeo = track(new THREE.ConeGeometry(0.72, 1, 4));
   hipRoofGeo.rotateY(Math.PI / 4);
+  // The colonial reference uses elongated hipped ceramic roofs rather than
+  // square pyramids. Shared ridge geometry keeps all houses instanced.
+  const houseRoofGeo = track(new THREE.BufferGeometry());
+  {
+    const fl = [-0.5, -0.5, -0.5], fr = [0.5, -0.5, -0.5];
+    const bl = [-0.5, -0.5, 0.5], br = [0.5, -0.5, 0.5];
+    const rf = [0, 0.5, -0.22], rb = [0, 0.5, 0.22];
+    const positions: number[] = [], uvs: number[] = [];
+    const face = (a: number[], b: number[], c: number[], uv: number[]) => {
+      positions.push(...a, ...b, ...c); uvs.push(...uv);
+    };
+    face(fl, rf, fr, [0,0, 0.5,1, 1,0]);
+    face(bl, br, rb, [0,0, 1,0, 0.5,1]);
+    face(fl, bl, rb, [0,0, 1,0, 0.78,1]);
+    face(fl, rb, rf, [0,0, 0.78,1, 0.22,1]);
+    face(fr, rf, rb, [0,0, 0.22,1, 0.78,1]);
+    face(fr, rb, br, [0,0, 0.78,1, 1,0]);
+    houseRoofGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    houseRoofGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    houseRoofGeo.computeVertexNormals();
+  }
   const cylUnit = track(new THREE.CylinderGeometry(0.5, 0.5, 1, 20));
   const coneUnit = track(new THREE.ConeGeometry(0.52, 1, 20));
 
@@ -234,7 +255,7 @@ export function generateProceduralCity(
     })
   );
   const grassYardMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x4f5f35, roughness: 0.94, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ color: 0x606b41, roughness: 0.94, metalness: 0.0 })
   );
   const concretePadMat = track(new THREE.MeshStandardMaterial({ color: 0x4c4d50, roughness: 0.88, metalness: 0.04 }));
   const concreteLightMat = track(new THREE.MeshStandardMaterial({ color: 0xa69f95, roughness: 0.82, metalness: 0.06 }));
@@ -280,8 +301,8 @@ export function generateProceduralCity(
       emissiveMap: textures.facadeGlassEmissive,
       emissiveIntensity: 0.0,
       color: 0xffffff,
-      roughness: 0.16,
-      metalness: 0.68,
+      roughness: 0.27,
+      metalness: 0.25,
       envMapIntensity: 0.0,
     })
   );
@@ -292,12 +313,33 @@ export function generateProceduralCity(
       emissiveMap: textures.facadeModernEmissive,
       emissiveIntensity: 0.0,
       color: 0xffffff,
-      roughness: 0.5,
-      metalness: 0.22,
+      roughness: 0.65,
+      metalness: 0.06,
       envMapIntensity: 0.0,
     })
   );
   windowGlowMats.push(glassFacadeMat, modernFacadeMat);
+  // Match floors to building height, rather than using the same 20-story
+  // window pattern on a 5m shop. Shared texture sources keep memory low.
+  const facadeAtHeight = (source: THREE.MeshStandardMaterial, repeatY: number) => {
+    const result = track(source.clone());
+    if (source.map) {
+      result.map = track(source.map.clone());
+      result.map.repeat.y = repeatY;
+      result.map.needsUpdate = true;
+    }
+    if (source.emissiveMap) {
+      result.emissiveMap = track(source.emissiveMap.clone());
+      result.emissiveMap.repeat.y = repeatY;
+      result.emissiveMap.needsUpdate = true;
+    }
+    windowGlowMats.push(result);
+    return result;
+  };
+  const midModernFacadeMat = facadeAtHeight(modernFacadeMat, 0.5);
+  const lowModernFacadeMat = facadeAtHeight(modernFacadeMat, 0.25);
+  const midGlassFacadeMat = facadeAtHeight(glassFacadeMat, 0.45);
+
   const resWallBaseMat = track(
     new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.03 })
   );
@@ -320,12 +362,12 @@ export function generateProceduralCity(
   const hullMat = track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34 }));
   const cabinMat = track(new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38 }));
 
-  const glassTints = [0xdbeaf4, 0xc8dee9, 0xe8dfd3, 0xf2e4cc];
-  const modernTints = [0xebe6dd, 0xd8d2c7, 0xf0e1c6, 0xcac6be, 0xd4d8dc];
+  const glassTints = [0xe3edf0, 0xbdd6e3, 0xc9d5d7, 0xe8e0d1];
+  const modernTints = [0xf4efe4, 0xe8e5de, 0xf0e4ce, 0xd2d2cc, 0xe2e8e9];
   const resWallTints = [0xf2e2c4, 0xead0c6, 0xd9dfe3, 0xdbe0cf, 0xe8cfa0, 0xede6da, 0xe8c7b0];
   const colonialTints = [0xf0e2c6, 0xe8c2b5, 0xcbd8df, 0xd5dac4, 0xe8cc99, 0xe6d3c7, 0xe8be9e, 0xf2eadb];
   const awningTints = [0x9e3b2e, 0x2c6482, 0xb8742b, 0x3e6b43, 0x6c4c48];
-  const indTints = [0x9c968d, 0x76726b, 0xbcb7ae, 0x82786e];
+  const indTints = [0xbfb4a2, 0xa69c90, 0xd2ccc1, 0xa69a88];
   const containerTints = [0x9e3b2e, 0x2e6485, 0xb88628, 0x3f6e44];
 
   const registerCollider = (x: number, z: number, w: number, d: number, yaw = 0, pad = 0) => {
@@ -563,9 +605,9 @@ export function generateProceduralCity(
     const isSobrado = seeded(idx * 3.17) > 0.52;
     const h = isSobrado ? 7.6 + seeded(idx * 2.9) * 1.8 : 4.2 + seeded(idx * 2.9) * 1.2;
     batcher.setGroupTransform(x, 0.12, z, yaw);
-    const roofMat = idx % 3 === 0 ? roofSlateMat : roofTerracottaMat;
+    const roofMat = idx % 6 === 0 ? roofSlateMat : roofTerracottaMat;
     addBox(0, h * 0.5, 0, w, h, d, resWallBaseMat, false, resWallTints[idx % resWallTints.length]);
-    batcher.add(hipRoofGeo, roofMat, 0, h + 1.3, 0, w * 1.09, 2.6, d * 1.09);
+    batcher.add(houseRoofGeo, roofMat, 0, h + 1.10, 0, w * 1.09, 2.2, d * 1.09);
     addBox(0, 1.4, d * 0.5 + 0.11, w * 0.46, 1.5, 0.2, shopWindowMat);
     if (isSobrado) {
       addBox(0, h * 0.54, d * 0.5 + 0.9, w * 0.7, 0.35, 1.8, concreteLightMat);
@@ -586,7 +628,7 @@ export function generateProceduralCity(
     const h = isSobrado ? 8.2 + seeded(idx * 1.9) * 1.8 : 4.8 + seeded(idx * 1.9) * 1.1;
     batcher.setGroupTransform(x, 0.12, z, yaw);
     addBox(0, h * 0.5, 0, w, h, d, colonialBaseMat, false, colonialTints[idx % colonialTints.length]);
-    batcher.add(hipRoofGeo, roofTerracottaMat, 0, h + 1.5, 0, w * 1.1, 3.0, d * 1.1);
+    batcher.add(houseRoofGeo, roofTerracottaMat, 0, h + 1.20, 0, w * 1.1, 2.4, d * 1.1);
     if (isSobrado) {
       addBox(0, h * 0.55, d * 0.5 + 0.75, w * 0.84, 0.34, 1.5, darkTimberMat);
       addBox(0, h * 0.55 + 0.65, d * 0.5 + 1.4, w * 0.84, 0.9, 0.22, darkTimberMat);
@@ -609,7 +651,7 @@ export function generateProceduralCity(
     if (kind === 'high') {
       const h = 38 + seeded(idx * 6.1) * 30;
       const podiumH = Math.min(6.8, h * 0.18);
-      const crownNeon = idx % 3 === 0 ? neonCyanMat : idx % 3 === 1 ? neonMagentaMat : crownGlowMat;
+      const crownNeon = idx % 5 === 0 ? neonCyanMat : concreteLightMat;
       addBox(0, podiumH * 0.5, 0, w + 1.6, podiumH, d + 1.6, darkSteelMat);
       addBox(0, podiumH + 0.25, 0, w + 1.75, 0.45, d + 1.75, crownNeon);
       if (idx % 4 === 0) {
@@ -627,10 +669,20 @@ export function generateProceduralCity(
         addBox(0, h + 1.6, 0, w * 0.6, 3.2, d * 0.6, concretePadMat);
         addBox(0, h - 0.5, 0, w + 0.45, 0.85, d + 0.45, crownNeon);
       }
+      // Street-level concrete slabs, balcony bands and narrow vertical accents
+      // evoke the residential towers on the Aracaju shoreline.
+      if (idx % 4 !== 0) {
+        const bands = isSoftwareGl ? 3 : 5;
+        for (let k = 1; k <= bands; k++) {
+          const by = podiumH + (h - podiumH) * k / (bands + 1);
+          addBox(0, by, d * 0.5 + 0.20, w + 0.18, 0.22, 0.65, concreteLightMat);
+          addBox(0, by, -d * 0.5 - 0.20, w + 0.18, 0.22, 0.65, concreteLightMat);
+        }
+      }
     } else if (kind === 'shop') {
       const h = 5.4 + seeded(idx * 6.1) * 2.2;
       const shopNeon = idx % 3 === 0 ? neonMagentaMat : idx % 2 === 0 ? crownGlowMat : neonCyanMat;
-      addBox(0, h * 0.5, 0, w, h, d, modernFacadeMat, false, modernTints[idx % modernTints.length]);
+      addBox(0, h * 0.5, 0, w, h, d, lowModernFacadeMat, false, modernTints[idx % modernTints.length]);
       addBox(0, 1.8, d * 0.5 + 0.12, w * 0.84, 2.7, 0.2, shopWindowMat);
       addBox(0, 3.55, d * 0.5 + 1.15, w * 0.9, 0.5, 2.2, awningBaseMat, false, awningTints[idx % awningTints.length]);
       addBox(0, h - 0.55, d * 0.5 + 0.22, w * 0.78, 0.85, 0.25, shopNeon);
@@ -644,7 +696,7 @@ export function generateProceduralCity(
         w,
         h,
         d,
-        useGlass ? glassFacadeMat : modernFacadeMat,
+        useGlass ? midGlassFacadeMat : kind === 'mid' ? midModernFacadeMat : lowModernFacadeMat,
         kind === 'mid',
         useGlass ? glassTints[idx % glassTints.length] : modernTints[idx % modernTints.length]
       );
@@ -652,6 +704,10 @@ export function generateProceduralCity(
       addBox(0, 1.9, d * 0.5 + 0.14, w * 0.62, 3.4, 0.28, darkSteelMat);
       if (kind === 'mid') {
         addBox(-w * 0.22, h + 1.5, 0, w * 0.25, 1.4, d * 0.28, concreteLightMat);
+        for (let k = 1; k <= 3; k++) {
+          const y = h * k / 4;
+          addBox(0, y, d * 0.5 + 0.23, w + 0.16, 0.24, 0.75, concreteLightMat);
+        }
       }
     }
     registerCollider(x, z, w, d, yaw);

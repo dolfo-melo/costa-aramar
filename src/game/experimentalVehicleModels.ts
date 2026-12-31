@@ -15,6 +15,7 @@ type VisualState = {
   proceduralBody: THREE.Group;
   model: THREE.Group | null;
   generation: number;
+  originalLampAnchors: CarRig['rearLampAnchors'];
 };
 
 const visuals = new WeakMap<CarRig, VisualState>();
@@ -92,6 +93,8 @@ function showProcedural(rig: CarRig, state: VisualState): void {
   state.model?.removeFromParent();
   state.model = null;
   state.proceduralBody.visible = true;
+  rig.rearLampAnchors = state.originalLampAnchors;
+  rig.neonLightMesh?.scale.set(1, 1, 1);
   rig.wheelFrontL.visible = true;
   rig.wheelFrontR.visible = true;
   for (const wheel of rig.wheelSpin) wheel.visible = true;
@@ -113,7 +116,7 @@ export function setExperimentalVehicleVisual(rig: CarRig, spec: VehicleSpec, ena
     // Preserve child transforms and their animation/visibility inside a single switchable group.
     proceduralBody.add(...rig.bodyTilt.children.slice());
     rig.bodyTilt.add(proceduralBody);
-    state = { proceduralBody, model: null, generation: 0 };
+    state = { proceduralBody, model: null, generation: 0, originalLampAnchors: rig.rearLampAnchors };
     visuals.set(rig, state);
   }
   if (state.model) return;
@@ -124,6 +127,21 @@ export function setExperimentalVehicleVisual(rig: CarRig, spec: VehicleSpec, ena
       if (visuals.get(rig) !== activeState || activeState.generation !== generation) return;
       const model = normalizeExperimentalModel(scene, spec.dimensions.length);
       activeState.model = model;
+      // Calibrated lens positions in the original Meshy coordinates (+X is the rear).
+      // Transform through exactly the same 1.25x normalization as the visible car.
+      const isBrisa = spec.id === 'guara-brisa';
+      const anchorX = isBrisa ? 0.882 : 0.913;
+      const anchorY = isBrisa ? 0.025 : -0.045;
+      const anchorZ = isBrisa ? 0.34 : 0.30;
+      model.updateMatrix();
+      rig.rearLampAnchors = [
+        new THREE.Vector3(anchorX, anchorY, -anchorZ).applyMatrix4(model.matrix),
+        new THREE.Vector3(anchorX, anchorY, anchorZ).applyMatrix4(model.matrix),
+      ];
+      if (rig.neonLightMesh) {
+        const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+        rig.neonLightMesh.scale.set(size.x / (rig.halfWidth * 2), size.z / (rig.halfLength * 2), 1);
+      }
       rig.bodyTilt.add(model);
       activeState.proceduralBody.visible = false;
       rig.wheelFrontL.visible = false;

@@ -7,6 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RacingAudio, type AmbientContext, type DrivingSurface } from './audio';
 import { buildCarMesh, disposeCarRig, type CarRig } from './carMesh';
 import { clearExperimentalVehicleModels, setExperimentalVehicleVisual } from './experimentalVehicleModels';
+import { PlayerTaillightEffects } from './taillightTrails';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import {
   VEHICLES,
@@ -369,14 +370,7 @@ interface ParticleItem {
   maxLife: number;
 }
 
-interface WindStreakItem {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
-  sideOffset: number;
-  heightOffset: number;
-  fwdOffset: number;
-  speedMul: number;
-}
+
 
 const _vec3 = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
@@ -927,7 +921,8 @@ export class AramarEngine {
   // Smoke, nitro & high-speed wind streak pools
   private particles: ParticleItem[] = [];
   private particleIdx = 0;
-  private windStreaks: WindStreakItem[] = [];
+  private rearLightEffects: PlayerTaillightEffects;
+  private playerBrakeLampsActive = false;
 
   // Context loss recovery handler refs
   private onResizeBound: () => void;
@@ -1080,7 +1075,7 @@ export class AramarEngine {
     // Real dynamic headlight SpotLight + subtle undercar neon bounce PointLight mounted on player rig
     this.playerHeadlightSpot = new THREE.SpotLight(0xfff3d4, 0, 78, 0.62, 0.62, 1.15);
     this.playerHeadlightTarget = new THREE.Object3D();
-    this.playerNeonLight = new THREE.PointLight(0x38bdf8, 0, 9.5, 2.0);
+    this.playerNeonLight = new THREE.PointLight(0x38bdf8, 0, 5.4, 2.0);
     this.attachPlayerHeadlightSpot();
 
     // Race checkpoint 3D arch beacon + next preview + start/finish checkered gantry
@@ -1170,29 +1165,8 @@ export class AramarEngine {
       this.particles.push({ mesh: m, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.6 });
     }
 
-    // High-speed peripheral wind-streak pool (active above ~112 km/h for visceral velocity feel)
-    const streakGeo = new THREE.BoxGeometry(0.035, 0.035, 3.2);
-    const streakCount = this.isMobileDevice ? 12 : 18;
-    for (let i = 0; i < streakCount; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? 0xfef3c7 : 0xe2e8f0,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(streakGeo, mat);
-      mesh.visible = false;
-      this.scene.add(mesh);
-      const sideSign = i % 2 === 0 ? -1 : 1;
-      this.windStreaks.push({
-        mesh,
-        mat,
-        sideOffset: sideSign * (1.8 + ((i * 7) % 10) * 0.24),
-        heightOffset: 0.45 + ((i * 5) % 9) * 0.19,
-        fwdOffset: -6 + ((i * 11) % 24),
-        speedMul: 1.05 + (i % 4) * 0.14,
-      });
-    }
+    // Actual red taillight trails replace the detached high-speed white streaks.
+    this.rearLightEffects = new PlayerTaillightEffects(this.world.worldGroup, this.textures.lightHalo);
 
     // Spawn civilian traffic, sidewalk pedestrians, roaming police patrols, 12 city racers & landmark beacons
     this.spawnTraffic();
@@ -2696,6 +2670,8 @@ export class AramarEngine {
   }
 
   public setMode(next: GameMode): void {
+    this.rearLightEffects.reset();
+    this.playerBrakeLampsActive = false;
     this.audio.unlock();
     this.paused = false;
     if (this.mode === 'cutscene' && next !== 'cutscene') {
@@ -3077,6 +3053,7 @@ export class AramarEngine {
   }
 
   public setExperimentalVehicleModels(enabled: boolean): void {
+    this.rearLightEffects.reset();
     this.experimentalVehicleModels = enabled;
     this.cachedCarPhotoKey = '';
     this.cachedCarPhotoUrl = null;
@@ -3088,6 +3065,7 @@ export class AramarEngine {
   }
 
   public setPlayerVehicle(spec: VehicleSpec, config: VehicleConfig): void {
+    this.rearLightEffects.reset();
     this.playerSpec = spec;
     this.playerConfig = config;
     this.cachedCarPhotoKey = '';
@@ -3270,7 +3248,7 @@ export class AramarEngine {
 
   public getDynamicBrakeLightIntensity(isBraking: boolean): number {
     const nightBoost = this.currentHeadlightFactor * 1.5;
-    return isBraking ? 4.8 + nightBoost : 0.85 + nightBoost;
+    return isBraking ? 3.8 + nightBoost : 0.30 + nightBoost * 0.85;
   }
 
   private attachPlayerHeadlightSpot(): void {
@@ -3336,10 +3314,10 @@ export class AramarEngine {
       rig.brakeLightMat.emissiveIntensity = this.getDynamicBrakeLightIntensity(isBraking);
       if (rig.neonLightMesh) {
         const nm = rig.neonLightMesh.material as THREE.MeshBasicMaterial;
-        nm.opacity = 0.22 + hlFactor * 0.75;
+        nm.opacity = 0.12 + hlFactor * 0.78;
       }
     };
-    apply(this.playerRig, true, false);
+    apply(this.playerRig, true, this.playerBrakeLampsActive);
     this.raceOpponents.forEach((o) => apply(o.rig, false, o.isBraking));
     this.policeUnits.forEach((u) => apply(u.rig, false, u.isBraking));
     this.cityRacers.forEach((cr) => apply(cr.rig, false, cr.isBraking));
@@ -3358,7 +3336,7 @@ export class AramarEngine {
       if (hasNeon && this.playerConfig.neonColor !== 'none') {
         this.playerNeonLight.color.set(this.playerConfig.neonColor);
       }
-      this.playerNeonLight.intensity = this.playerNeonLight.visible ? Math.pow(hlFactor, 1.15) * 5.2 : 0;
+      this.playerNeonLight.intensity = this.playerNeonLight.visible ? Math.pow(hlFactor, 1.25) * 7.0 : 0;
     }
   }
 
@@ -3399,7 +3377,13 @@ export class AramarEngine {
     }
     if (this.world.lampHaloMat) {
       this.world.lampHaloMat.opacity = s.lampHaloOpacity;
+      this.world.lampHaloMat.visible = s.lampHaloOpacity > 0.01;
     }
+    if (this.world.lampGroundMat) {
+      this.world.lampGroundMat.opacity = s.lampHaloOpacity * 0.72;
+      this.world.lampGroundMat.visible = s.lampHaloOpacity > 0.01;
+    }
+    this.world.updateStreetLights(this.px, this.pz, s.lampHaloOpacity);
     if (this.bloomPass) {
       const targetBloom = this.mode === 'garage' ? 0.20 : s.bloomStrength;
       this.bloomPass.strength = targetBloom;
@@ -3453,6 +3437,8 @@ export class AramarEngine {
   }
 
   public teleportTo(x: number, z: number, heading?: number): void {
+    this.rearLightEffects.reset();
+    this.playerBrakeLampsActive = false;
     const prevX = this.px;
     const prevZ = this.pz;
     const resolvedHeading =
@@ -4631,6 +4617,7 @@ export class AramarEngine {
     }
 
     this.frameCount++;
+    if (this.frameCount % 8 === 0) this.world.updateStreetLights(this.px, this.pz, this.atmState.lampHaloOpacity);
 
     // Update ocean shimmer, ripple normal scrolling & sky clouds
     this.world.waterMesh.position.y = -1.65 + Math.sin(this.simTime * 1.4) * 0.07;
@@ -4847,6 +4834,7 @@ export class AramarEngine {
 
     // Garage / Dealership entrance & exit cutscene choreography
     if (this.venueCutscene) {
+      this.rearLightEffects.reset();
       const vc = this.venueCutscene;
       vc.timer += dt;
       const progress = THREE.MathUtils.clamp(vc.timer / vc.duration, 0, 1);
@@ -5053,36 +5041,14 @@ export class AramarEngine {
       );
     }
 
-    // High-speed peripheral air-rush streaks (gives visceral 160+ km/h sensation at zero perf cost)
-    const absSpeed = Math.abs(this.pSpeed);
-    const windAlpha =
-      (this.mode === 'freeroam' || this.mode === 'race') && absSpeed > 31 && !inCrash && !inTakedown
-        ? THREE.MathUtils.clamp((absSpeed - 31) / 24, 0, 1)
-        : 0;
-    if (windAlpha > 0.02) {
-      const fwdX = Math.sin(this.pHeading);
-      const fwdZ = Math.cos(this.pHeading);
-      const rightX = Math.cos(this.pHeading);
-      const rightZ = -Math.sin(this.pHeading);
-      const lenScale = 0.8 + windAlpha * 1.35 + (this.isBoosting ? 0.6 : 0);
-      for (let i = 0; i < this.windStreaks.length; i++) {
-        const ws = this.windStreaks[i];
-        ws.fwdOffset -= absSpeed * ws.speedMul * dt * 1.25;
-        if (ws.fwdOffset < -10) ws.fwdOffset = 14 + (i % 5) * 1.6;
-        ws.mesh.visible = true;
-        ws.mesh.position.set(
-          this.px + fwdX * ws.fwdOffset + rightX * ws.sideOffset,
-          this.pGroundY + ws.heightOffset,
-          this.pz + fwdZ * ws.fwdOffset + rightZ * ws.sideOffset
-        );
-        ws.mesh.rotation.set(0, this.pHeading, 0);
-        ws.mesh.scale.set(1, 1, lenScale);
-        ws.mat.opacity = windAlpha * (this.isBoosting ? 0.34 : 0.22);
-      }
-    } else if (this.windStreaks.length > 0 && this.windStreaks[0].mesh.visible) {
-      for (let i = 0; i < this.windStreaks.length; i++) {
-        this.windStreaks[i].mesh.visible = false;
-      }
+    // Tail ribbons follow the two actual lamp anchors, including the enlarged GLBs.
+    if (!inCrash && !inTakedown && !this.playerDestroyed) {
+      this.rearLightEffects.update(
+        this.playerRig, this.playerBrakeLampsActive, this.isDrifting,
+        Math.abs(this.pSpeed) * 3.6, this.currentHeadlightFactor, dt
+      );
+    } else {
+      this.rearLightEffects.reset();
     }
 
     // Texel-snapped directional shadow camera eliminates shadow crawling/shimmer!
@@ -5837,7 +5803,7 @@ export class AramarEngine {
 
     // Dynamic brake light brightness & animated nitro + exhaust backfire flames
     this.playerRig.brakeLightMat.emissiveIntensity =
-      this.getDynamicBrakeLightIntensity(brakeInput > 0 || handbrake || driftAutoBraking);
+      this.getDynamicBrakeLightIntensity(this.playerBrakeLampsActive = brakeInput > 0 || handbrake || driftAutoBraking || this.isDrifting);
     if (this.backfireTimer > 0) this.backfireTimer = Math.max(0, this.backfireTimer - dt);
     const showFlame = this.isBoosting || this.backfireTimer > 0;
     if (this.playerRig.nitroFlames) {
@@ -8181,15 +8147,7 @@ export class AramarEngine {
       });
     });
     this.landmarkBeacons = [];
-    this.windStreaks.forEach((ws) => {
-      this.scene.remove(ws.mesh);
-      if (!disposedGeos.has(ws.mesh.geometry)) {
-        disposedGeos.add(ws.mesh.geometry);
-        ws.mesh.geometry.dispose();
-      }
-      ws.mat.dispose();
-    });
-    this.windStreaks = [];
+    this.rearLightEffects.dispose();
     this.policeUnits.forEach((u) => {
       this.world.worldGroup.remove(u.rig.root);
       if (u.hpBarGroup) {
