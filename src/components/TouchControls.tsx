@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, ChevronUp, Flame, Octagon } from 'lucide-react';
+import { RearViewButton } from './RearViewButton';
 
 export type TouchActionKey = 'throttle' | 'brake' | 'drift' | 'nitro';
 
@@ -16,6 +17,8 @@ interface TouchControlsProps {
   touchActive: Record<TouchActionKey, boolean>;
   onTouchAction: (key: TouchActionKey, active: boolean) => void;
   onSteerAxisChange: (axis: number | null) => void;
+  rearViewActive: boolean;
+  onRearViewChange: (active: boolean) => void;
 }
 
 /**
@@ -38,6 +41,8 @@ export function TouchControls({
   touchActive,
   onTouchAction,
   onSteerAxisChange,
+  rearViewActive,
+  onRearViewChange,
 }: TouchControlsProps) {
   // Each finger owns one action. Pointer capture and a window safety net cover slides and cancellations.
   const steerPointersRef = useRef<Map<number, 'left' | 'right'>>(new Map());
@@ -311,6 +316,7 @@ export function TouchControls({
       <div className="relative flex w-full items-end justify-between gap-3 min-[390px]:gap-5">
         {/* LEFT HAND: NOS comfortably above + separated ESQ / DIR buttons */}
         <div className={`pointer-events-auto flex flex-col items-start touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
+          <div className="flex items-end gap-2">
           <button
             type="button"
             aria-label="Nitro"
@@ -324,6 +330,8 @@ export function TouchControls({
             <Flame className="h-4 w-4" />
             NOS
           </button>
+          <RearViewButton cockpit active={rearViewActive} onChange={onRearViewChange} />
+          </div>
 
           <div
             ref={steerZoneRef}

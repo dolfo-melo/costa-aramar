@@ -1550,8 +1550,8 @@ export function buildCarMesh(
       depthWrite: false,
       color: isTraffic ? 0xfffaee : hlHex,
     });
-    const beamW = totalWidth * 3.4;
-    const beamL = 34.0;
+    const beamW = totalWidth * 3.65;
+    const beamL = 27.0;
     const beamGeo = new THREE.PlaneGeometry(beamW, beamL);
     beamGeo.translate(0, beamL * 0.5, 0);
     // Plane local +Y becomes world -Z when laid flat: flip the geometry
@@ -1559,7 +1559,7 @@ export function buildCarMesh(
     beamGeo.rotateZ(Math.PI);
     headlightBeamMesh = new THREE.Mesh(beamGeo, headlightBeamMat);
     headlightBeamMesh.rotation.x = -Math.PI / 2;
-    headlightBeamMesh.position.set(0, 0.055, hl);
+    headlightBeamMesh.position.set(0, 0.075, hl);
     headlightBeamMesh.visible = false;
     root.add(headlightBeamMesh);
   }

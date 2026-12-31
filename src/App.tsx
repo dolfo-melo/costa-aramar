@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Camera,
   Car,
@@ -22,7 +22,6 @@ import {
   Play,
   Radio as RadioIcon,
   RotateCcw,
-  ArrowDownToLine,
   ShieldAlert,
   SkipBack,
   SkipForward,
@@ -34,6 +33,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { RearViewButton } from './components/RearViewButton';
+import { isTabletDevice } from './game/performanceProfile';
 import { ChampionshipPanel } from './components/ChampionshipPanel';
 import { DealershipPanel } from './components/DealershipPanel';
 import { GalleryModal } from './components/GalleryModal';
@@ -133,8 +134,11 @@ function getDeviceLayout(): DeviceLayout {
     window.matchMedia('(pointer: coarse)').matches ||
     (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
     'ontouchstart' in window;
-  const mobileUA = typeof navigator !== 'undefined' && /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
-  const isTablet = Math.min(width, height) >= 600 && !mobileUA;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const mobileUA = /iPhone|iPod|Android.*Mobile/i.test(ua);
+  const detectedTablet = isTabletDevice(ua, window.screen?.width || width,
+    window.screen?.height || height, navigator.maxTouchPoints || 0);
+  const isTablet = Math.min(width, height) >= 600 && (!mobileUA || detectedTablet);
   return { width, height, isPortrait, isTablet, hasTouch };
 }
 
@@ -503,8 +507,8 @@ export default function App() {
     engineRef.current?.setWaypoint(waypoint);
   }, [waypoint]);
 
-  // Persist save changes to local session storage (wipe on reset until starter car is purchased)
-  useEffect(() => {
+  // Commit career data synchronously on React commit, before Android can suspend the page.
+  useLayoutEffect(() => {
     try {
       if (save.hasStarted && save.ownedIds.length > 0) {
         localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -597,6 +601,11 @@ export default function App() {
 
   const handleSteerAxisChange = useCallback((axis: number | null) => {
     engineRef.current?.setTouchSteerAxis(axis);
+  }, []);
+
+  const handleRearViewChange = useCallback((active: boolean) => {
+    engineRef.current?.setRearView(active);
+    setRearView(active);
   }, []);
 
   const releaseAllTouch = useCallback(() => {
@@ -1492,7 +1501,7 @@ export default function App() {
     : 0;
 
   return (
-    <div className={`relative h-full w-full overflow-hidden bg-[#090b0f] ${isPhoneLandscape ? 'phone-landscape' : ''}`}>
+    <div className={`relative h-full w-full overflow-hidden bg-[#090b0f] ${isPhoneLandscape ? 'phone-landscape' : ''} ${device.isTablet && device.hasTouch ? 'tablet-performance-ui' : ''}`}>
       {/* Dedicated isolated WebGL canvas container */}
       <div ref={mountRef} className="fixed inset-0 z-0 touch-none" />
 
@@ -2184,29 +2193,7 @@ export default function App() {
                     >
                       <Camera className="h-3.5 w-3.5" />
                     </button>
-                      <button
-                        type="button"
-                        aria-label="Segure para olhar para trás"
-                        title="Olhar para trás (segure V)"
-                        aria-pressed={rearView}
-                        onPointerDown={(e) => {
-                          if (e.pointerType === 'mouse' && e.button !== 0) return;
-                          e.preventDefault();
-                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
-                          engineRef.current?.setRearView(true);
-                          setRearView(true);
-                        }}
-                        onPointerUp={(e) => {
-                          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-                          engineRef.current?.setRearView(false);
-                          setRearView(false);
-                        }}
-                        onPointerCancel={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        onLostPointerCapture={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        className={`rear-view-button flex h-8 w-8 touch-none items-center justify-center rounded-lg border cursor-pointer ${rearView ? 'border-amber-400 bg-amber-500/35 text-amber-200' : 'border-white/12 bg-[#0a0d12]/88 text-sky-300'}`}
-                      >
-                        <ArrowDownToLine className="h-3.5 w-3.5" />
-                      </button>
+                      {!showTouchHud && <RearViewButton active={rearView} onChange={handleRearViewChange} />}
                     <button
                       onClick={handleReturnToRoad}
                       title="Retornar para a pista mais próxima"
@@ -2351,6 +2338,7 @@ export default function App() {
                   >
                     <Gamepad2 className="h-3.5 w-3.5" />
                   </button>
+                  {!showTouchHud && <RearViewButton active={rearView} onChange={handleRearViewChange} />}
                   {showTouchHud && (
                     <>
                       <button
@@ -2360,29 +2348,7 @@ export default function App() {
                       >
                         <Camera className="h-3.5 w-3.5 text-sky-300" />
                       </button>
-                      <button
-                        type="button"
-                        aria-label="Segure para olhar para trás"
-                        title="Olhar para trás (segure V)"
-                        aria-pressed={rearView}
-                        onPointerDown={(e) => {
-                          if (e.pointerType === 'mouse' && e.button !== 0) return;
-                          e.preventDefault();
-                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
-                          engineRef.current?.setRearView(true);
-                          setRearView(true);
-                        }}
-                        onPointerUp={(e) => {
-                          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-                          engineRef.current?.setRearView(false);
-                          setRearView(false);
-                        }}
-                        onPointerCancel={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        onLostPointerCapture={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        className={`rear-view-button flex h-8 w-8 touch-none items-center justify-center rounded-lg border cursor-pointer ${rearView ? 'border-amber-400 bg-amber-500/35 text-amber-200' : 'border-white/12 bg-[#0a0d12]/88 text-sky-300'}`}
-                      >
-                        <ArrowDownToLine className="h-3.5 w-3.5" />
-                      </button>
+
                       <button
                         onClick={handleReturnToRoad}
                         title="Retornar para a pista mais próxima (R)"
@@ -2577,6 +2543,8 @@ export default function App() {
               }}
               onTouchAction={setTouchControl}
               onSteerAxisChange={handleSteerAxisChange}
+              rearViewActive={rearView}
+              onRearViewChange={handleRearViewChange}
             />
           ) : (
             <div className="flex items-end justify-between gap-4">

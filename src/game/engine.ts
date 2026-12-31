@@ -1,3 +1,5 @@
+import { TABLET_GRAPHICS, TabletRenderBudget, isTabletDevice, tabletPixelRatio } from './performanceProfile';
+import { PLAYER_HEADLIGHT } from './headlightProjection';
 import * as THREE from 'three';
 
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -638,6 +640,11 @@ export class AramarEngine {
   private callbacks: EngineCallbacks;
   private isSoftwareGl: boolean;
   private isMobileDevice: boolean;
+  private isTabletPerformance: boolean;
+  private tabletBudget = new TabletRenderBudget();
+  private nextRenderAt = 0;
+  private loopRunning = false;
+  private pendingGpuSync: WebGLSync | null = null;
   private frameCount = 0;
 
   // Lighting & Atmosphere
@@ -957,7 +964,11 @@ export class AramarEngine {
 
     this.isMobileDevice =
       /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.maxTouchPoints > 1 && window.innerWidth <= 1024);
+      (navigator.maxTouchPoints > 1 && (window.innerWidth <= 1024 || window.matchMedia('(pointer: coarse)').matches));
+
+    this.isTabletPerformance = !this.isSoftwareGl && this.isMobileDevice &&
+      isTabletDevice(navigator.userAgent, window.screen?.width || window.innerWidth,
+        window.screen?.height || window.innerHeight, navigator.maxTouchPoints || 0);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl && !this.isMobileDevice,
@@ -966,10 +977,11 @@ export class AramarEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(window.devicePixelRatio, 1.15) : Math.min(window.devicePixelRatio, 2)
-    );
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.setPixelRatio(this.getRenderPixelRatio(
+      container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight));
+    // Tablet: retain baked soft contact shadows, but avoid the full extra
+    // dynamic shadow-map render pass on every frame.
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !this.isTabletPerformance;
     this.renderer.shadowMap.type = this.isMobileDevice ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
 
@@ -986,7 +998,7 @@ export class AramarEngine {
       62,
       (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
       0.25,
-      this.isMobileDevice ? 1450 : 4600
+      this.isTabletPerformance ? TABLET_GRAPHICS.drawDistance : this.isMobileDevice ? 1450 : 4600
     );
 
     // Three-point warm/cool outdoor rig with crisp texel-snapped shadow map
@@ -995,7 +1007,7 @@ export class AramarEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xfff1d0, 2.35);
     this.sunLight.position.set(160, 110, 90);
-    this.sunLight.castShadow = !this.isSoftwareGl;
+    this.sunLight.castShadow = !this.isSoftwareGl && !this.isTabletPerformance;
     const shadowSize = this.isMobileDevice ? 512 : 2048;
     this.sunLight.shadow.mapSize.width = shadowSize;
     this.sunLight.shadow.mapSize.height = shadowSize;
@@ -1012,8 +1024,8 @@ export class AramarEngine {
     this.scene.add(this.sunLight.target);
 
     // Build textures & Costa de Aramar world
-    this.textures = createProceduralTextures(this.renderer);
-    this.world = buildCostaDeAramarWorld(this.textures, this.isSoftwareGl, this.isMobileDevice);
+    this.textures = createProceduralTextures(this.renderer, this.isTabletPerformance ? TABLET_GRAPHICS.maxAnisotropy : this.isMobileDevice ? 4 : 16);
+    this.world = buildCostaDeAramarWorld(this.textures, this.isSoftwareGl, this.isMobileDevice, this.isTabletPerformance);
     this.scene.add(this.world.worldGroup);
     this.scene.add(this.world.garageGroup);
     this.buildColliderSpatialHash();
@@ -1705,7 +1717,7 @@ export class AramarEngine {
     if (g.edges.length === 0) return;
 
     // Streamed local traffic bubble: strictly max 50 active vehicles within 500m radius of the player
-    const totalCount = this.isMobileDevice ? 36 : 50;
+    const totalCount = this.isTabletPerformance ? TABLET_GRAPHICS.trafficCount : this.isMobileDevice ? 36 : 50;
     const spawnBuckets: Array<{ count: number; filter: (e: TrafficRoadGraph['edges'][number]) => boolean }> = [
       { count: Math.round(totalCount * 0.22), filter: (e) => e.tier === 'highway' },
       { count: Math.round(totalCount * 0.12), filter: (e) => e.isBridge },
@@ -2668,6 +2680,10 @@ export class AramarEngine {
   }
 
   public setPaused(paused: boolean): void {
+    if (this.paused !== paused) {
+      this.tabletBudget.resetSamples();
+      this.nextRenderAt = 0;
+    }
     this.paused = paused;
     if (paused) {
       this.rearViewHeld = false;
@@ -3264,16 +3280,15 @@ export class AramarEngine {
 
   private attachPlayerHeadlightSpot(): void {
     if (!this.playerHeadlightSpot || !this.playerHeadlightTarget) return;
-    this.playerHeadlightSpot.position.set(0, 0.95, 1.8);
-    this.playerHeadlightTarget.position.set(0, -0.2, 65);
-    this.playerHeadlightSpot.distance = 82;
-    this.playerHeadlightSpot.angle = 0.54;
-    this.playerHeadlightSpot.penumbra = 0.82;
-    this.playerHeadlightSpot.decay = 1.25;
+    this.playerHeadlightSpot.distance = PLAYER_HEADLIGHT.reach;
+    this.playerHeadlightSpot.angle = PLAYER_HEADLIGHT.angle;
+    this.playerHeadlightSpot.penumbra = PLAYER_HEADLIGHT.penumbra;
+    this.playerHeadlightSpot.decay = PLAYER_HEADLIGHT.decay;
     this.playerHeadlightSpot.color.copy(this.playerRig.headlightMat.color);
     this.playerRig.root.add(this.playerHeadlightSpot);
     this.playerRig.root.add(this.playerHeadlightTarget);
     this.playerHeadlightSpot.target = this.playerHeadlightTarget;
+    this.updatePlayerHeadlightPosition();
     if (this.playerNeonLight) {
       this.playerNeonLight.position.set(0, 0.32, 0);
       this.playerRig.root.add(this.playerNeonLight);
@@ -3281,10 +3296,24 @@ export class AramarEngine {
   }
 
   private updatePlayerHeadlightPosition(): void {
-    if (!this.playerHeadlightSpot) return;
+    const spot = this.playerHeadlightSpot;
+    const target = this.playerHeadlightTarget;
+    if (!spot || !target) return;
     const anchors = this.playerRig.frontLampAnchors;
-    if (anchors) this.playerHeadlightSpot.position.copy(anchors[0]).add(anchors[1]).multiplyScalar(0.5);
-    else this.playerHeadlightSpot.position.set(0, 0.95, this.playerRig.halfLength);
+    if (anchors) {
+      // GLB and procedural anchors are stored in bodyTilt coordinates.
+      // Apply suspension pitch/roll before positioning the root-mounted light.
+      this.playerRig.bodyTilt.updateMatrix();
+      spot.position.copy(anchors[0]).add(anchors[1]).multiplyScalar(0.5)
+        .applyMatrix4(this.playerRig.bodyTilt.matrix);
+    } else {
+      spot.position.set(0, 0.82, this.playerRig.halfLength);
+    }
+    spot.position.z += PLAYER_HEADLIGHT.lensOffset;
+    // Aim at the road in the vehicle's driving axis, slightly downward.
+    // No detached geometry/white strip is drawn below the player car.
+    target.position.set(spot.position.x, Math.min(spot.position.y - 0.12, PLAYER_HEADLIGHT.targetHeight),
+      spot.position.z + PLAYER_HEADLIGHT.targetDistance);
   }
 
   public setTimeOfDay(tod: TimeOfDay): void {
@@ -4455,13 +4484,21 @@ export class AramarEngine {
 
   // ==================== LOOP & EVENTS ====================
 
+  private getRenderPixelRatio(w: number, h: number): number {
+    const dpr = window.devicePixelRatio || 1;
+    if (this.isTabletPerformance) return tabletPixelRatio(w, h, dpr, this.tabletBudget.scale);
+    return this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(dpr, 1.15) : Math.min(dpr, 2);
+  }
+
   private handleResize(): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.getRenderPixelRatio(w, h));
     this.renderer.setSize(w, h);
     if (this.composer) {
+      this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
     }
     if (this.bloomPass) {
@@ -4501,13 +4538,36 @@ export class AramarEngine {
   }
 
   private startLoop(): void {
+    if (this.disposed || this.loopRunning) return;
+    this.loopRunning = true;
+    this.lastTs = performance.now();
+    this.nextRenderAt = 0;
+    this.tabletBudget.resetSamples();
+
     const tick = (now: number) => {
-      if (this.disposed) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTs) / 1000));
+      if (this.disposed || !this.loopRunning) return;
+      if (this.isTabletPerformance) {
+        const interval = 1000 / (this.paused ? TABLET_GRAPHICS.pausedFps : TABLET_GRAPHICS.targetFps);
+        // Pacing against RAF timestamps works on 60/90/120 Hz screens.
+        if (now + 1.5 < this.nextRenderAt) {
+          this.frameId = requestAnimationFrame(tick);
+          return;
+        }
+        this.nextRenderAt = now + interval;
+      }
+
+      const elapsed = now - this.lastTs;
+      const dt = Math.min(0.05, Math.max(0.001, elapsed / 1000));
       this.lastTs = now;
       this.simTime += dt;
+      if (this.isTabletPerformance && !this.paused && this.tabletBudget.sample(elapsed)) {
+        const w = this.container.clientWidth || window.innerWidth;
+        const h = this.container.clientHeight || window.innerHeight;
+        this.renderer.setPixelRatio(this.getRenderPixelRatio(w, h));
+      }
 
       this.stepSimulation(dt);
+      this.updatePlayerHeadlightPosition();
       if (this.composer) {
         this.composer.render();
       } else {
@@ -4530,14 +4590,16 @@ export class AramarEngine {
       return;
     }
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    this.pendingGpuSync = sync;
     gl.flush();
     const poll = () => {
-      if (this.disposed) return;
+      if (this.disposed || !this.loopRunning) return;
       const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
       if (state === gl.UNSIGNALED) {
         this.frameId = window.setTimeout(poll, 5);
       } else {
         if (sync) gl.deleteSync(sync);
+        this.pendingGpuSync = null;
         this.frameId = window.setTimeout(() => cb(performance.now()), 80);
       }
     };
@@ -4545,8 +4607,13 @@ export class AramarEngine {
   }
 
   private stopLoop(): void {
+    this.loopRunning = false;
     cancelAnimationFrame(this.frameId);
     window.clearTimeout(this.frameId);
+    if (this.pendingGpuSync) {
+      (this.renderer.getContext() as WebGL2RenderingContext).deleteSync(this.pendingGpuSync);
+      this.pendingGpuSync = null;
+    }
   }
 
   private spawnParticle(x: number, y: number, z: number, vx: number, vy: number, vz: number, colorHex: number): void {
@@ -4639,8 +4706,12 @@ export class AramarEngine {
       return;
     }
 
+    if (this.isTabletPerformance && this.paused && (this.mode === 'freeroam' || this.mode === 'race')) {
+      this.audio.update(dt, 0.1, 0, 0, 0, false, 'asphalt', false, 999, true);
+      return;
+    }
+
     this.frameCount++;
-    this.updatePlayerHeadlightPosition();
     if (this.frameCount % 8 === 0) this.world.updateStreetLights(this.px, this.pz, this.atmState.lampHaloOpacity);
 
     // Update ocean shimmer, ripple normal scrolling & sky clouds
@@ -4653,7 +4724,7 @@ export class AramarEngine {
     if (this.dynamicWeatherEnabled && !this.paused) {
       this.dayProgress = (this.dayProgress + dt / DAY_CYCLE_DURATION_SEC) % 1;
       this.weatherPhaseSec += dt;
-      this.applyContinuousAtmosphere();
+      if (!this.isTabletPerformance || this.frameCount % 3 === 0) this.applyContinuousAtmosphere();
     }
 
     // Update civilian traffic & sidewalk pedestrians always (adds life to Title, Freeroam, Race!)
@@ -4664,8 +4735,9 @@ export class AramarEngine {
     const showRacers = this.mode !== 'race';
     for (let i = 0; i < this.cityRacers.length; i++) {
       const cr = this.cityRacers[i];
-      cr.beaconGroup.visible = showRacers;
-      cr.rig.root.visible = showRacers;
+      const racerInView = !this.isTabletPerformance || ((cr.x - this.px) ** 2 + (cr.z - this.pz) ** 2 < 420 ** 2);
+      cr.beaconGroup.visible = showRacers && racerInView;
+      cr.rig.root.visible = showRacers && racerInView;
       if (!showRacers) continue;
 
       if (!this.paused && this.trafficGraph.edges.length > 0) {
@@ -6242,7 +6314,7 @@ export class AramarEngine {
     if (g.edges.length === 0 || this.traffic.length === 0) return;
 
     const maxBubbleDistSq = 500 * 500;
-    const visDistSq = this.isMobileDevice ? 360 * 360 : 495 * 495;
+    const visDistSq = this.isTabletPerformance ? 300 * 300 : this.isMobileDevice ? 360 * 360 : 495 * 495;
     const farSimDistSq = 280 * 280;
     const recycleMinR = this.isMobileDevice ? 130 : 185;
     const recycleMaxR = this.isMobileDevice ? 350 : 485;
@@ -7552,7 +7624,7 @@ export class AramarEngine {
 
     // Momentary rear view uses the same renderer/camera, not a second GPU pass.
     const lookingBack = (this.rearViewHeld || this.keys.has('KeyV')) &&
-      (this.mode === 'freeroam' || this.mode === 'race') && this.cameraMode !== 'topdown';
+      (this.mode === 'freeroam' || this.mode === 'race');
     if (lookingBack) {
       this.rearViewWasActive = true;
       this.camera.up.set(0, 1, 0);
@@ -8113,6 +8185,7 @@ export class AramarEngine {
   }
 
   public dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     this.stopLoop();
     window.removeEventListener('resize', this.onResizeBound);
@@ -8272,6 +8345,7 @@ export class AramarEngine {
       this.composer = null;
     }
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);
     }

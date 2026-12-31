@@ -297,3 +297,20 @@
 .phone-landscape .map-modal-panel .map-fit-viewport button svg { width: 10px; height: 10px; }
 .phone-landscape .gallery-header { padding: 5px 8px; gap: 4px; }
 .phone-landscape .gallery-header h2 { font-size: 16px; line-height: 1.1; }
+
+.standby-screen {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #cbd5e1;
+  background: #090b0f;
+  font-size: 14px;
+}
+
+/* Mobile GPUs otherwise have to blur the changing full-screen WebGL surface
+   behind every HUD panel. Opaque/translucent panel colors remain unchanged. */
+.tablet-performance-ui [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

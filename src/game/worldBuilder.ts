@@ -192,7 +192,8 @@ function buildContinuousBoxRibbonGeometry(
 export function buildCostaDeAramarWorld(
   textures: ProceduralTextureSet,
   isSoftwareGl: boolean,
-  isMobile = false
+  isMobile = false,
+  tabletPerformance = false
 ): WorldHandles {
   const lowDetail = isSoftwareGl || isMobile;
   const worldGroup = new THREE.Group();
@@ -2188,7 +2189,7 @@ export function buildCostaDeAramarWorld(
 
   // Only nearby lamps use real lights. All distant lamps remain inexpensive
   // instances and light-pool textures; no extra shadow maps or hundreds of lights.
-  const nearLights = Array.from({ length: lowDetail ? 2 : 4 }, () => {
+  const nearLights = Array.from({ length: tabletPerformance ? 1 : lowDetail ? 2 : 4 }, () => {
     const light = new THREE.PointLight(0xffffff, 0, 36, 2);
     worldGroup.add(light);
     return light;
