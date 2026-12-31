@@ -252,3 +252,102 @@ test('new game confirmation renders save data and independent cancel/confirm but
   assert(html.includes('Reiniciar save'));
   assert(!html.includes('title-overlay'));
 });
+
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { REGIONAL_ATLAS, REGIONAL_SPRITES, REGIONAL_ROADSIDE_SIGNS, createRegionalArtGeometry, regionalAspect, findRegionalSignPlacement, type RegionalArtId } from '../src/game/regionalArt';
+import { ROAD_NETWORK, isWaterAt, getNearestRoadInfo } from '../src/game/worldLayout';
+import { buildRoadSignageAndPortals } from '../src/game/roadSignage';
+import type { ColliderBox } from '../src/game/proceduralCity';
+
+test('regional art contains all seven identities and original transparent PNG bytes', () => {
+  const atlas = readFileSync(new URL('../public/assets/regions/regional-graffiti.png', import.meta.url));
+  assert.equal(atlas.readUInt32BE(16), REGIONAL_ATLAS.width);
+  assert.equal(atlas.readUInt32BE(20), REGIONAL_ATLAS.height);
+  assert.equal(atlas[25], 6); // PNG truecolor with alpha
+  assert.equal(createHash('sha256').update(atlas).digest('hex'), 'dc9ddbcc98850e2cea13262133617f21d4c74e829f022411a86a684a8aa4ad9e');
+  assert.equal(Object.keys(REGIONAL_SPRITES).length, 7);
+  for (const id of Object.keys(REGIONAL_SPRITES) as RegionalArtId[]) {
+    const geo = createRegionalArtGeometry(id);
+    const uv = geo.getAttribute('uv');
+    const pos = geo.getAttribute('position');
+    assert.equal(uv.count, pos.count);
+    assert.equal(pos.count, REGIONAL_SPRITES[id].slices.length * 4);
+    geo.computeBoundingBox();
+    const size = geo.boundingBox!.getSize(new THREE.Vector3());
+    assert(Math.abs(size.x / size.y - regionalAspect(id)) < 0.04);
+    for (let i = 0; i < uv.count; i++) {
+      assert(uv.getX(i) >= 0 && uv.getX(i) <= 1);
+      assert(uv.getY(i) >= 0 && uv.getY(i) <= 1);
+      assert.equal(geo.getAttribute('normal').getZ(i), 1);
+    }
+    geo.dispose();
+  }
+});
+
+test('six regional roadside panels fit on dry clear shoulders away from the road ribbon', () => {
+  for (const spec of REGIONAL_ROADSIDE_SIGNS) {
+    const road = ROAD_NETWORK.find(r => r.id === spec.roadId)!;
+    assert(road);
+    const width = 3.8 * regionalAspect(spec.id) + 0.38;
+    const pose = findRegionalSignPlacement(road, spec.t, width, 0.22);
+    assert(pose, spec.id + ' could not be positioned');
+    const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+    for (const lx of [-width / 2, 0, width / 2]) {
+      for (const lz of [-0.11, 0, 0.11]) {
+        const x = pose.x + lx * c + lz * s, z = pose.z - lx * s + lz * c;
+        assert(!isWaterAt(x, z));
+        assert(getNearestRoadInfo(x, z).dist >= 2);
+      }
+    }
+    // A large obstruction must cause rejection instead of placing the sign inside it.
+    assert.equal(findRegionalSignPlacement(road, spec.t, width, 0.22, [
+      {minX:-5000,maxX:5000,minZ:-5000,maxZ:5000},
+    ]), null);
+  }
+});
+
+test('existing portals and directional boards are retained; every new face shares one atlas and material', () => {
+  const previousDoc = globalThis.document;
+  const load = THREE.TextureLoader.prototype.load;
+  const texture = new THREE.Texture({width: REGIONAL_ATLAS.width, height: REGIONAL_ATLAS.height} as HTMLImageElement);
+  let finish: ((texture: THREE.Texture<HTMLImageElement>) => void) | undefined;
+  let loadCount = 0;
+  const ctx = { fillRect(){}, strokeRect(){}, fillText(){}, beginPath(){}, moveTo(){}, lineTo(){}, stroke(){} };
+  const resources: { dispose: () => void }[] = [];
+  const worldGroup = new THREE.Group();
+  const colliders: ColliderBox[] = [];
+  try {
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+      createElement() { return { width: 0, height: 0, getContext() { return ctx; } }; },
+    } });
+    THREE.TextureLoader.prototype.load = function(url, onLoad) {
+      assert(url.endsWith(REGIONAL_ATLAS.path));
+      loadCount++;
+      finish = onLoad;
+      return texture;
+    };
+    buildRoadSignageAndPortals({worldGroup, colliders, track<T extends {dispose:()=>void}>(r: T): T { resources.push(r); return r; }});
+    const cityPortals = worldGroup.getObjectByName('city_portals')!;
+    assert.equal(cityPortals.children.length, 13);
+    assert(worldGroup.getObjectByName('directional_signs')!.children.length > 0);
+    assert.equal(worldGroup.getObjectByName('regional_identity_panels')!.children.length, 6);
+    const artwork: THREE.Mesh[] = [];
+    worldGroup.traverse(o => { if (o.name.startsWith('regional_art_')) artwork.push(o as THREE.Mesh); });
+    assert.equal(artwork.length, 25); // 13 portals and six double-sided panels
+    assert.equal(loadCount, 1);
+    assert(artwork.every(o => !o.visible));
+    assert.equal(new Set(artwork.map(o => o.material)).size, 1);
+    const mat = artwork[0].material as THREE.MeshStandardMaterial;
+    assert.equal(mat.map, texture);
+    assert.equal(mat.emissiveMap, texture);
+    assert(mat.alphaTest > 0);
+    finish!(texture);
+    assert(artwork.every(o => o.visible));
+    assert.equal(new Set(artwork.map(o => o.name)).size, 7);
+  } finally {
+    THREE.TextureLoader.prototype.load = load;
+    Object.defineProperty(globalThis, 'document', {configurable:true, value: previousDoc});
+    resources.forEach(r => r.dispose());
+  }
+});
