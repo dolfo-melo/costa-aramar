@@ -79,6 +79,7 @@ export function configureGLBLighting(model: THREE.Group, rig: CarRig, id: string
       lampFront: { value: 0 },
       lampRear: { value: 0 },
       lampTint: { value: rig.headlightMat.color },
+      vehicleFill: { value: 0 },
     };
     const adapt = (source: THREE.Material): THREE.Material => {
       if (!(source instanceof THREE.MeshStandardMaterial)) return source;
@@ -93,15 +94,24 @@ export function configureGLBLighting(model: THREE.Group, rig: CarRig, id: string
         mat.emissiveMap = mat.map;
         return mat;
       }
-      if (!calibration || (frontAuthored && rearAuthored)) return mat;
-      mat.customProgramCacheKey = () => `aramar-lamp-v1-${id}-${frontAuthored}-${rearAuthored}`;
+      if (!calibration || (frontAuthored && rearAuthored)) {
+        mat.customProgramCacheKey = () => 'aramar-car-fill-v2';
+        mat.onBeforeCompile = shader => {
+          shader.uniforms.vehicleFill = lights.vehicleFill;
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nuniform float vehicleFill;')
+            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vehicleFill;');
+        };
+        return mat;
+      }
+      mat.customProgramCacheKey = () => `aramar-lamp-v2-${id}-${frontAuthored}-${rearAuthored}`;
       mat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, lights);
         shader.vertexShader = shader.vertexShader
           .replace('#include <common>', '#include <common>\nvarying vec3 vLampPosition;')
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLampPosition = position;');
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vLampPosition;\nuniform float lampFront;\nuniform float lampRear;\nuniform vec3 lampTint;')
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLampPosition;\nuniform float lampFront;\nuniform float lampRear;\nuniform vec3 lampTint;\nuniform float vehicleFill;')
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
             float frontMask = ${frontAuthored ? '0.0' : shaderRegion(calibration.front)} * smoothstep(0.60, 0.80, -vLampPosition.x);
             float rearMask = ${rearAuthored ? '0.0' : shaderRegion(calibration.rear)} * smoothstep(0.60, 0.80, vLampPosition.x);
@@ -109,6 +119,7 @@ export function configureGLBLighting(model: THREE.Group, rig: CarRig, id: string
             float lensBrightness = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
             frontMask *= smoothstep(0.12, 0.45, lensBrightness);
             rearMask *= smoothstep(0.16, 0.55, diffuseColor.r);
+            totalEmissiveRadiance += diffuseColor.rgb * vehicleFill;
             totalEmissiveRadiance += lampTint * frontMask * lampFront;
             totalEmissiveRadiance += vec3(1.0, 0.008, 0.012) * rearMask * lampRear;`);
       };
@@ -117,6 +128,7 @@ export function configureGLBLighting(model: THREE.Group, rig: CarRig, id: string
     obj.material = Array.isArray(obj.material) ? obj.material.map(adapt) : adapt(obj.material);
     const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
     obj.onBeforeRender = () => {
+      lights.vehicleFill.value = rig.visualNightFill ?? 0;
       lights.lampFront.value = Math.max(0, rig.headlightMat.emissiveIntensity - 0.35) * 0.36;
       lights.lampRear.value = rig.brakeLightMat.emissiveIntensity * 0.65;
       if (authoredFront || authoredRear) {

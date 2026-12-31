@@ -18,6 +18,7 @@ export interface CarRig {
   policeBarRed?: THREE.MeshStandardMaterial;
   policeBarBlue?: THREE.MeshStandardMaterial;
   paintMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  visualNightFill?: number;
   headlightBeamMesh?: THREE.Mesh;
   headlightBeamMat?: THREE.MeshBasicMaterial;
   halfWidth: number;

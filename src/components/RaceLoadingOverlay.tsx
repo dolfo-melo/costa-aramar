@@ -9,6 +9,7 @@ interface RaceLoadingOverlayProps {
   vehicleConfig: VehicleConfig;
   carPhotoUrl: string | null;
   onComplete: () => void;
+  phoneCompact?: boolean;
 }
 
 function computeRouteDistanceMeters(pts: Vec2[], closed: boolean): number {
@@ -28,6 +29,7 @@ export function RaceLoadingOverlay({
   vehicleSpec,
   vehicleConfig,
   carPhotoUrl,
+  phoneCompact = false,
   onComplete,
 }: RaceLoadingOverlayProps) {
   const [progress, setProgress] = useState(6);
@@ -162,7 +164,7 @@ export function RaceLoadingOverlay({
       : `${Math.round(circuitPreview.totalLengthM)} m`;
 
   return (
-    <div className="race-loading fixed inset-0 z-35 flex flex-col justify-between overflow-y-auto bg-[#060912] p-3 pt-safe pb-safe text-white sm:p-6 md:p-8">
+    <div className={`race-loading fixed inset-0 z-35 flex flex-col justify-between overflow-y-auto bg-[#060912] p-3 pt-safe pb-safe text-white sm:p-6 md:p-8 ${phoneCompact ? 'race-loading-phone' : ''}`}>
       {/* Midnight Club 3 Urban Speed-Line Backdrop */}
       <div
         aria-hidden="true"

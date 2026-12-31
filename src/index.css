@@ -58,31 +58,31 @@
 }
 
 .pb-safe {
-  padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.85rem, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
 }
 
 .pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: max(0.75rem, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
 }
 
 .pl-safe {
-  padding-left: max(0.65rem, env(safe-area-inset-left));
+  padding-left: max(0.65rem, max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)));
 }
 
 .pr-safe {
-  padding-right: max(0.65rem, env(safe-area-inset-right));
+  padding-right: max(0.65rem, max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)));
 }
 
 .px-safe {
-  padding-left: max(0.65rem, env(safe-area-inset-left));
-  padding-right: max(0.65rem, env(safe-area-inset-right));
+  padding-left: max(0.65rem, max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)));
+  padding-right: max(0.65rem, max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)));
 }
 
 /* Map frame is measured independently of the wide phone viewport. At 1× all
    four cities fit, without stretching the map or scrolling its close button. */
 .map-modal-overlay {
-  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-    max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  padding: max(6px, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) max(8px, max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)))
+    max(6px, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))) max(8px, max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)));
 }
 .map-fit-frame { container-type: size; }
 .map-fit-inner {
@@ -100,8 +100,8 @@
 @media (orientation: landscape) and (max-height: 599px) {
   .pause-tab-panel { width: min(100%, 720px); }
   .race-loading, .screen-loading {
-    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
-      max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    padding: max(8px, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) max(10px, max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)))
+      max(8px, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))) max(10px, max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)));
   }
   .race-loading { overflow: hidden; }
   .race-loading-shell { height: 100%; min-height: 0; gap: 6px; max-width: none; }
@@ -163,3 +163,137 @@
 @media (orientation: landscape) and (max-height: 599px) and (min-width: 820px) {
   .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* Phone landscape is a separate profile; tablet keeps the established layout.
+   Viewport height, not the wide aspect ratio, sets the vertical budget. */
+.phone-landscape {
+  --phone-panel-width: clamp(244px, 38vw, 310px);
+  --phone-top: max(6px, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
+  --phone-bottom: max(6px, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)));
+  --phone-left: max(8px, max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)));
+  --phone-right: max(8px, max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)));
+}
+.phone-landscape .title-overlay {
+  padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
+}
+.phone-landscape .title-overlay h1 { font-size: clamp(26px, 7dvh, 40px); line-height: 1.1; }
+.phone-landscape .title-overlay > div:first-child { gap: 5px; }
+.phone-landscape .title-overlay > div:first-child > div:last-child { gap: 4px; }
+.phone-landscape .title-overlay > div:last-child {
+  flex-direction: row; align-items: flex-end; gap: 8px;
+}
+.phone-landscape .title-overlay > div:last-child > div:first-child { min-width: 0; }
+.phone-landscape .title-overlay > div:last-child > div:last-child { flex: 0 1 145px; min-width: 0; }
+.phone-landscape .title-overlay > div:last-child button { min-height: 40px; padding: 5px 10px; font-size: 11px; }
+.phone-landscape .title-overlay > div:last-child .space-y-2 > div:last-child { display: none; }
+.phone-landscape .race-hud-card { width: 192px; max-width: 100%; }
+.phone-landscape .race-hud-metrics { grid-template-columns: .8fr .8fr .9fr 1.4fr; column-gap: 3px; }
+.phone-landscape .race-hud-metrics > div { min-width: 0; }
+.phone-landscape .race-hud-metrics > div > div:last-child { font-size: 11px; line-height: 1.3; white-space: nowrap; }
+.phone-landscape .race-hud-metrics > div:last-child > div:last-child { font-size: 10px; }
+.phone-landscape .rear-view-button { min-width: 36px; min-height: 36px; }
+.phone-landscape .race-loading-phone {
+  overflow: hidden;
+  padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
+}
+.phone-landscape .race-loading-phone .race-loading-shell {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%; min-height: 0; height: 100%; max-width: none; gap: 6px;
+}
+.phone-landscape .race-loading-phone .race-loading-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center;
+}
+.phone-landscape .race-loading-phone .race-loading-header h1 { font-size: clamp(16px, 5dvh, 24px); line-height: 1.08; }
+.phone-landscape .race-loading-phone .race-loading-metrics {
+  grid-template-columns: .7fr 1fr 1fr 1.25fr; gap: 5px; min-width: 0; padding-left: 6px;
+}
+.phone-landscape .race-loading-phone .race-loading-metrics > div { min-width: 0; }
+.phone-landscape .race-loading-phone .race-loading-metrics > div > div:first-child { font-size: 8px; }
+.phone-landscape .race-loading-phone .race-loading-metrics > div > div:last-child { font-size: clamp(10px, 1.6vw, 14px); }
+.phone-landscape .race-loading-phone .race-loading-center { min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.phone-landscape .race-loading-phone .race-loading-car-data { min-height: 0; flex-wrap: nowrap; }
+.phone-landscape .race-loading-phone .race-loading-car-data > div:first-child { min-width: 0; }
+.phone-landscape .race-loading-phone .race-loading-car-data > div:last-child { flex-wrap: wrap; gap: 2px 6px; }
+.phone-landscape .race-loading-phone .race-loading-footer { min-width: 0; }
+.phone-landscape .race-loading-phone .race-loading-footer button { min-height: 40px; }
+.phone-landscape .map-modal-panel { padding: 5px; gap: 4px; }
+.phone-landscape .pause-tab-panel { padding: 7px; gap: 5px; }
+.phone-landscape .pause-tab-panel header { padding-bottom: 4px; }
+.phone-landscape .pause-tab-panel h2 { font-size: 17px; line-height: 1.1; }
+.phone-landscape .pause-tab-panel nav button { min-height: 36px; padding-inline: 10px; }
+.phone-landscape .pause-tab-panel .custom-scroll > div { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px; }
+.phone-landscape .showroom-side .showroom-dock {
+  width: var(--phone-panel-width); top: var(--phone-top); right: var(--phone-right); bottom: var(--phone-bottom);
+  min-height: 0; overflow: hidden;
+}
+.phone-landscape .showroom-side .showroom-header {
+  right: calc(var(--phone-panel-width) + var(--phone-right) + 6px);
+  padding: var(--phone-top) 4px 4px var(--phone-left); gap: 4px;
+}
+.phone-landscape .showroom-side .showroom-header h2 { font-size: 13px; }
+.phone-landscape .showroom-side .showroom-header button { padding: 5px 7px; min-height: 38px; }
+.phone-landscape .showroom-side .showroom-header > div { gap: 4px; }
+.phone-landscape .showroom-side .showroom-camera {
+  right: calc(var(--phone-panel-width) + var(--phone-right) + 6px);
+  left: var(--phone-left); bottom: var(--phone-bottom); padding-bottom: 0;
+}
+.phone-landscape .showroom-side .showroom-dock > div { min-width: 0; }
+.phone-landscape .showroom-side .showroom-dock button { white-space: normal; }
+.phone-landscape .showroom-side .showroom-dock .custom-scroll { min-height: 0; padding: 7px; }
+.phone-landscape .phone-scroll-panel {
+  max-height: 100%; max-width: min(650px, 100%); padding: 8px 12px;
+}
+.phone-landscape .phone-scroll-panel > div:first-child {
+  position: sticky; top: -8px; z-index: 2; background: #0a0d12; padding-block: 4px;
+}
+.phone-landscape .phone-scroll-panel h2 { font-size: 18px; }
+.phone-landscape .radio-panel { max-height: 100%; max-width: min(720px, 100%); }
+.phone-landscape .radio-panel > div:first-child,
+.phone-landscape .radio-panel > div:nth-child(2) { padding: 5px 9px; }
+.phone-landscape .radio-panel > div:first-child p { display: none; }
+.phone-landscape .radio-panel > div:nth-child(2) button { min-height: 36px; padding-block: 4px; }
+@media (orientation:landscape) and (max-height:350px) {
+  .phone-landscape .race-loading-phone .race-loading-header h1 { font-size: 16px; }
+  .phone-landscape .race-loading-phone .race-loading-car-data > div:last-child { display:none; }
+  .phone-landscape .title-overlay > div:last-child > div:last-child { display:none; }
+  .phone-landscape .race-hud-card { width: 178px; padding: 4px; }
+}
+.brand-splash {
+  display: grid; place-items: center; overflow: hidden;
+  padding: max(8px, max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))) max(12px, max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px)))
+    max(8px, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))) max(12px, max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)));
+  background: linear-gradient(110deg, #070b14f2 0%, #0b1423b0 55%, #0b111dd9 100%),
+    url('/assets/aistudio/Costa_Aramar_-_Perspectiva__1__e31df597.jpg') center / cover no-repeat, #090d14;
+  color: white;
+}
+.brand-splash-content { width: min(84vw, 540px); text-align: center; }
+.brand-splash-kicker { color: #ffd36a; font-size: clamp(10px, 2.6vmin, 15px); font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
+.brand-splash h1 { font-size: clamp(36px, 12vmin, 86px); font-weight: 700; line-height: .95; font-style: italic; letter-spacing: -.04em; margin: .22em 0 .38em; text-shadow: 0 6px 28px #000a; }
+.brand-splash-progress { width: min(66%, 260px); height: 3px; background: #ffffff20; overflow: hidden; border-radius: 4px; margin: auto; }
+.brand-splash-progress span { display: block; width: 42%; height: 100%; background: linear-gradient(90deg,#f59e0b,#fde047,#38bdf8); animation: coast-load 1.2s ease-in-out infinite alternate; }
+.brand-splash p { font-size: clamp(10px, 2.5vmin, 14px); color: #d1d9e5; margin-top: 10px; }
+@keyframes coast-load { from { transform: translateX(-95%); } to { transform: translateX(235%); } }
+@media (prefers-reduced-motion: reduce) { .brand-splash-progress span { animation: none; width: 100%; } }
+
+/* The phone profile also covers high-density devices whose CSS height is >599. */
+.phone-landscape .race-loading-phone .race-loading-header p { display: none; }
+.phone-landscape .race-loading-phone .race-loading-header > div:first-child > div:first-child { font-size: 9px; letter-spacing: .04em; gap: 4px; }
+.phone-landscape .race-loading-phone .race-loading-car, .phone-landscape .race-loading-phone .race-loading-track { min-height: 0; }
+.phone-landscape .race-loading-phone .race-loading-photo { min-height: 0; flex: 1 1 0; aspect-ratio: auto; }
+.phone-landscape .race-loading-phone .race-loading-diagram { margin: 0; flex: 1 1 0; min-height: 0; padding: 2px; }
+.phone-landscape .race-loading-phone .race-loading-diagram svg { max-height: 100%; }
+.phone-landscape .race-loading-phone .race-loading-car-data { margin: 0; padding: 5px 8px; }
+.phone-landscape .race-loading-phone .race-loading-track { padding: 6px; }
+.phone-landscape .race-loading-phone .race-loading-footer > div { flex-direction: row; align-items: center; }
+.phone-landscape .phone-modal-overlay {
+  padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
+}
+.phone-landscape .gallery-panel { max-width: none; }
+.phone-landscape .map-modal-panel header nav button { min-height: 36px; padding-inline: 9px; }
+.phone-landscape .map-modal-panel header h2 { font-size: 14px; }
+.phone-landscape .map-modal-panel header p { display: none; }
+.phone-landscape .map-modal-panel .map-fit-frame > div:first-child { top: 5px; right: 5px; }
+.phone-landscape .map-modal-panel .map-fit-viewport button { width: 17px; height: 17px; }
+.phone-landscape .map-modal-panel .map-fit-viewport button svg { width: 10px; height: 10px; }
+.phone-landscape .gallery-header { padding: 5px 8px; gap: 4px; }
+.phone-landscape .gallery-header h2 { font-size: 16px; line-height: 1.1; }

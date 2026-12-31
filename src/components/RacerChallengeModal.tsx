@@ -47,8 +47,8 @@ export function RacerChallengeModal({
       : 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300';
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-3 pt-safe pb-safe sm:p-4">
-      <div className="custom-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/15 bg-[#0a0d12] p-4 shadow-2xl sm:p-5">
+    <div className="phone-modal-overlay fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-3 pt-safe pb-safe sm:p-4">
+      <div className="phone-scroll-panel custom-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/15 bg-[#0a0d12] p-4 shadow-2xl sm:p-5">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

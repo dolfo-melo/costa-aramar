@@ -2208,7 +2208,7 @@ export function buildCostaDeAramarWorld(
       if (!source || factor <= 0.01) { light.intensity = 0; continue; }
       light.position.set(source.x, source.y, source.z);
       light.color.copy(source.color);
-      light.intensity = factor * 195;
+      light.intensity = factor * 250;
     }
   };
 

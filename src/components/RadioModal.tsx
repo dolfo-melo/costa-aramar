@@ -58,8 +58,8 @@ export function RadioModal({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-2 pt-safe pb-safe sm:p-5">
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0a0d12] shadow-2xl">
+    <div className="phone-modal-overlay fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-2 pt-safe pb-safe sm:p-5">
+      <div className="radio-panel flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0a0d12] shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-center gap-2.5">

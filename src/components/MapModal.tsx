@@ -199,6 +199,28 @@ export function MapModal({
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
   const mapInnerRef = useRef<HTMLDivElement | null>(null);
+  const [fitWidth, setFitWidth] = useState<number | null>(null);
+  // Measure the available frame instead of sizing from the device width.
+  // This also works on Android WebViews without CSS container-query units.
+  useEffect(() => {
+    if (tab !== 'map') return;
+    const frame = mapViewportRef.current;
+    if (!frame) return;
+    const ratio = viewMode === 'game' ? 330 / 226 : 16 / 9;
+    const fit = () => {
+      if (!frame.clientWidth || !frame.clientHeight) return;
+      const width = Math.floor(Math.min(frame.clientWidth, frame.clientHeight * ratio));
+      setFitWidth(prev => prev === width ? prev : width);
+    };
+    fit();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    observer?.observe(frame);
+    window.addEventListener('resize', fit);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [tab, viewMode]);
   const dragRef = useRef<{
     active: boolean;
     moved: boolean;
@@ -631,6 +653,7 @@ export function MapModal({
                 ref={mapInnerRef}
                 className="map-fit-inner relative flex-none origin-center"
                 style={{
+                  width: fitWidth ?? undefined,
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 }}
               >

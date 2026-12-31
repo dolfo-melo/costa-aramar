@@ -662,6 +662,8 @@ export class AramarEngine {
   private mode: GameMode = 'title';
   private paused = false;
   private cameraMode: CameraMode = 'chase';
+  private rearViewHeld = false;
+  private rearViewWasActive = false;
   private frameId = 0;
   private lastTs = 0;
   private disposed = false;
@@ -1151,10 +1153,11 @@ export class AramarEngine {
     this.scene.add(this.waypointBeaconGroup);
 
     // Smoke / drift particle pool
-    const partGeo = new THREE.SphereGeometry(0.45, 6, 6);
+    const partGeo = new THREE.PlaneGeometry(0.9, 0.9);
     for (let i = 0; i < 48; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xe2e8f0,
+        map: this.textures.lightHalo,
         transparent: true,
         opacity: 0,
         depthWrite: false,
@@ -2659,9 +2662,15 @@ export class AramarEngine {
 
   // ==================== PUBLIC API FOR REACT ====================
 
+  public setRearView(active: boolean): void {
+    this.rearViewHeld = active && !this.paused && (this.mode === 'freeroam' || this.mode === 'race');
+    if (!active) this.keys.delete('KeyV');
+  }
+
   public setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
+      this.rearViewHeld = false;
       this.keys.clear();
       this.touchControls = { throttle: false, brake: false, left: false, right: false, drift: false, nitro: false };
       this.touchSteerAxis = null;
@@ -2670,6 +2679,9 @@ export class AramarEngine {
   }
 
   public setMode(next: GameMode): void {
+    this.rearViewHeld = false;
+    this.rearViewWasActive = false;
+    this.keys.delete('KeyV');
     this.rearLightEffects.reset();
     this.playerBrakeLampsActive = false;
     this.audio.unlock();
@@ -3316,6 +3328,9 @@ export class AramarEngine {
         rig.headlightBeamMesh.visible = show && !isPlayer;
         rig.headlightBeamMat.opacity = isPlayer ? 0 : otherBeamOp;
       }
+      rig.visualNightFill = isPlayer ? hlFactor * 0.20 : hlFactor * 0.07;
+      rig.paintMat.emissive.copy(rig.paintMat.color);
+      rig.paintMat.emissiveIntensity = rig.visualNightFill * 0.65;
       rig.headlightMat.emissiveIntensity = lensEmissive;
       rig.brakeLightMat.emissiveIntensity = this.getDynamicBrakeLightIntensity(isBraking);
       if (rig.neonLightMesh) {
@@ -4541,7 +4556,8 @@ export class AramarEngine {
     p.mesh.scale.setScalar(0.6);
     const mat = p.mesh.material as THREE.MeshBasicMaterial;
     mat.color.setHex(colorHex);
-    mat.opacity = 0.55;
+    mat.opacity = 0.26;
+    p.mesh.quaternion.copy(this.camera.quaternion);
     p.mesh.visible = true;
     p.vx = vx;
     p.vy = vy;
@@ -4933,8 +4949,9 @@ export class AramarEngine {
         p.mesh.position.x += p.vx * simDt;
         p.mesh.position.y += p.vy * simDt;
         p.mesh.position.z += p.vz * simDt;
-        p.mesh.scale.setScalar(0.6 + frac * 1.9);
-        (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - frac) * 0.45;
+        p.mesh.scale.setScalar(0.6 + frac * 1.55);
+        p.mesh.quaternion.copy(this.camera.quaternion);
+        (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - frac) * 0.26;
         if (p.life >= p.maxLife) p.mesh.visible = false;
       }
     }
@@ -5108,8 +5125,9 @@ export class AramarEngine {
         p.mesh.position.x += p.vx * dt;
         p.mesh.position.y += p.vy * dt;
         p.mesh.position.z += p.vz * dt;
-        p.mesh.scale.setScalar(0.6 + frac * 1.9);
-        (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - frac) * 0.45;
+        p.mesh.scale.setScalar(0.6 + frac * 1.55);
+        p.mesh.quaternion.copy(this.camera.quaternion);
+        (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - frac) * 0.26;
         if (p.life >= p.maxLife) p.mesh.visible = false;
       }
     }
@@ -7532,6 +7550,23 @@ export class AramarEngine {
       return;
     }
 
+    // Momentary rear view uses the same renderer/camera, not a second GPU pass.
+    const lookingBack = (this.rearViewHeld || this.keys.has('KeyV')) &&
+      (this.mode === 'freeroam' || this.mode === 'race') && this.cameraMode !== 'topdown';
+    if (lookingBack) {
+      this.rearViewWasActive = true;
+      this.camera.up.set(0, 1, 0);
+      const distance = 6.1 + speedRatio * 0.30;
+      this.camera.position.set(this.px + fwdX * distance, this.camGroundY + 2.65, this.pz + fwdZ * distance);
+      this.camera.lookAt(this.px - fwdX * 7.0, this.camGroundY + 1.05, this.pz - fwdZ * 7.0);
+      this.camera.fov = 61 + speedRatio * 8;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+    const returningFromRear = this.rearViewWasActive;
+    this.rearViewWasActive = false;
+    if (returningFromRear) this.camHeading = this.pHeading;
+
     if (this.cameraMode === 'topdown' && this.mode === 'race' && this.activeRace) {
       const ev = this.activeRace;
       const rFwdX = Math.sin(ev.startHeading);
@@ -7570,7 +7605,7 @@ export class AramarEngine {
       }
 
       this.camera.up.set(rFwdX, 0, rFwdZ);
-      this.camera.position.lerp(_targetPos, 1 - Math.exp(-12 * dt));
+      this.camera.position.lerp(_targetPos, returningFromRear ? 1 : 1 - Math.exp(-12 * dt));
       _vec3.set(lookX, this.camGroundY + 0.5, lookZ);
       this.camera.lookAt(_vec3);
       return;
@@ -7610,7 +7645,7 @@ export class AramarEngine {
         this.camShake = Math.max(0, this.camShake - dt * 2.6);
       }
 
-      this.camera.position.lerp(_targetPos, 1 - Math.exp(-12.5 * dt));
+      this.camera.position.lerp(_targetPos, returningFromRear ? 1 : 1 - Math.exp(-12.5 * dt));
       const lookAhead = 7.4 + speedRatio * 4.4;
       _vec3.set(
         this.px + (fwdX * 0.65 + cFwdX * 0.35) * lookAhead,
@@ -7621,8 +7656,8 @@ export class AramarEngine {
     }
 
     const portraitFovBoost = this.camera.aspect < 1 ? Math.min(11, (1 - this.camera.aspect) * 18) : 0;
-    const speedFov = Math.pow(THREE.MathUtils.clamp(Math.abs(this.pSpeed) / 56, 0, 1.28), 1.1) * 26;
-    const targetFov = 60 + speedFov + (this.isBoosting ? 8.5 : 0) + portraitFovBoost;
+    const speedFov = Math.pow(THREE.MathUtils.clamp(Math.abs(this.pSpeed) / 56, 0, 1.0), 1.1) * 16;
+    const targetFov = 58 + speedFov + (this.isBoosting ? 5.5 : 0) + portraitFovBoost;
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 7.5, dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.01) {
       this.camera.fov = nextFov;
