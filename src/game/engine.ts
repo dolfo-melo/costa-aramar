@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RacingAudio, type AmbientContext, type DrivingSurface } from './audio';
 import { buildCarMesh, disposeCarRig, type CarRig } from './carMesh';
+import { clearExperimentalVehicleModels, setExperimentalVehicleVisual } from './experimentalVehicleModels';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
 import {
   VEHICLES,
@@ -689,6 +690,7 @@ export class AramarEngine {
   private playerSpec: VehicleSpec = getVehicleById('guara-brisa');
   private playerConfig: VehicleConfig = createDefaultConfig(this.playerSpec);
   private playerRig: CarRig;
+  private experimentalVehicleModels = false;
   private px = DEFAULT_SPAWN.x;
   private pz = DEFAULT_SPAWN.z;
   private pvx = 0;
@@ -710,6 +712,7 @@ export class AramarEngine {
 
   // Garage showroom preview
   private garageRig: CarRig | null = null;
+  private garageSpec: VehicleSpec | null = null;
   private garageOrbitYaw = 0.68;
   private garageOrbitPitch = 0.20;
   private garageOrbitDist = 5.6;
@@ -3073,6 +3076,17 @@ export class AramarEngine {
     this.cutsceneCars = [];
   }
 
+  public setExperimentalVehicleModels(enabled: boolean): void {
+    this.experimentalVehicleModels = enabled;
+    this.cachedCarPhotoKey = '';
+    this.cachedCarPhotoUrl = null;
+    setExperimentalVehicleVisual(this.playerRig, this.playerSpec, enabled);
+    if (this.garageRig && this.garageSpec) {
+      setExperimentalVehicleVisual(this.garageRig, this.garageSpec, enabled);
+    }
+    if (!enabled) clearExperimentalVehicleModels();
+  }
+
   public setPlayerVehicle(spec: VehicleSpec, config: VehicleConfig): void {
     this.playerSpec = spec;
     this.playerConfig = config;
@@ -3087,6 +3101,7 @@ export class AramarEngine {
       headlightGlowTex: this.textures.headlightGlow,
       neonUnderglowTex: this.textures.neonUnderglow,
     });
+    setExperimentalVehicleVisual(this.playerRig, spec, this.experimentalVehicleModels);
     this.playerRig.root.position.set(this.px, this.pGroundY, this.pz);
     this.playerRig.root.rotation.y = this.pHeading;
     this.playerRig.root.visible = this.mode !== 'garage';
@@ -3168,6 +3183,8 @@ export class AramarEngine {
       headlightGlowTex: this.textures.headlightGlow,
       neonUnderglowTex: this.textures.neonUnderglow,
     });
+    this.garageSpec = spec;
+    setExperimentalVehicleVisual(this.garageRig, spec, this.experimentalVehicleModels);
     this.garageRig.root.position.set(0, 0.04, 0);
     if (this.garageRig.headlightBeamMesh && this.garageRig.headlightBeamMat) {
       this.garageRig.headlightBeamMesh.visible = true;
@@ -8213,6 +8230,7 @@ export class AramarEngine {
       disposeCarRig(this.garageRig);
       this.garageRig = null;
     }
+    clearExperimentalVehicleModels();
 
     if (this.skidMesh) {
       this.skidMesh.geometry.dispose();

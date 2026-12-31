@@ -39,7 +39,7 @@ export function TouchControls({
   onTouchAction,
   onSteerAxisChange,
 }: TouchControlsProps) {
-  // Multi-touch pointer maps (never relies on fragile setPointerCapture that drops touches in portrait Android WebView)
+  // Each finger owns one action. Pointer capture and a window safety net cover slides and cancellations.
   const steerPointersRef = useRef<Map<number, 'left' | 'right'>>(new Map());
   const actionPointersRef = useRef<Record<TouchActionKey, Set<number>>>({
     throttle: new Set(),
@@ -100,6 +100,7 @@ export function TouchControls({
       window.removeEventListener('blur', releaseAll);
       window.removeEventListener('orientationchange', releaseAll);
       document.removeEventListener('visibilitychange', onVisibility);
+      releaseAll();
     };
   }, [releaseAll]);
 
@@ -115,6 +116,8 @@ export function TouchControls({
   const handleSteerDown = (dir: 'left' | 'right') => (e: ReactPointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* window safety net */ }
     steerPointersRef.current.set(e.pointerId, dir);
     syncSteerAxis();
   };
@@ -136,52 +139,66 @@ export function TouchControls({
     syncSteerAxis();
   };
 
-  // Global window pointerup/cancel safety net (works even if finger slides off button in portrait!)
+  const releaseActionPointer = useCallback((pointerId: number) => {
+    (Object.keys(actionPointersRef.current) as TouchActionKey[]).forEach((key) => {
+      const set = actionPointersRef.current[key];
+      if (set.delete(pointerId) && set.size === 0) onTouchAction(key, false);
+    });
+  }, [onTouchAction]);
+
+  const assignActionPointer = useCallback((key: TouchActionKey, pointerId: number) => {
+    if (actionPointersRef.current[key].has(pointerId)) return;
+    releaseActionPointer(pointerId);
+    const set = actionPointersRef.current[key];
+    const wasEmpty = set.size === 0;
+    set.add(pointerId);
+    if (wasEmpty) onTouchAction(key, true);
+  }, [onTouchAction, releaseActionPointer]);
+
+  // Global capture-phase safety net: works even outside the original button.
+  // A thumb may slide directly between the three right-hand pedals while the
+  // other fingers continue steering/accelerating independently.
   useEffect(() => {
     const onWindowPointerEnd = (e: PointerEvent) => {
-      if (steerPointersRef.current.has(e.pointerId)) {
-        steerPointersRef.current.delete(e.pointerId);
-        syncSteerAxis();
+      if (steerPointersRef.current.delete(e.pointerId)) syncSteerAxis();
+      releaseActionPointer(e.pointerId);
+    };
+    const onWindowPointerMove = (e: PointerEvent) => {
+      if (isPortrait) return;
+      const keys = ['throttle', 'brake', 'drift'] as const;
+      if (!keys.some((key) => actionPointersRef.current[key].has(e.pointerId))) return;
+      const element = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-touch-action]');
+      const next = element?.getAttribute('data-touch-action');
+      if (next === 'throttle' || next === 'brake' || next === 'drift') {
+        assignActionPointer(next, e.pointerId);
       }
-      (Object.keys(actionPointersRef.current) as TouchActionKey[]).forEach((k) => {
-        const set = actionPointersRef.current[k];
-        if (set.has(e.pointerId)) {
-          set.delete(e.pointerId);
-          if (set.size === 0) onTouchAction(k, false);
-        }
-      });
     };
-    window.addEventListener('pointerup', onWindowPointerEnd, { passive: true });
-    window.addEventListener('pointercancel', onWindowPointerEnd, { passive: true });
+    window.addEventListener('pointerup', onWindowPointerEnd, true);
+    window.addEventListener('pointercancel', onWindowPointerEnd, true);
+    window.addEventListener('pointermove', onWindowPointerMove, true);
     return () => {
-      window.removeEventListener('pointerup', onWindowPointerEnd);
-      window.removeEventListener('pointercancel', onWindowPointerEnd);
+      window.removeEventListener('pointerup', onWindowPointerEnd, true);
+      window.removeEventListener('pointercancel', onWindowPointerEnd, true);
+      window.removeEventListener('pointermove', onWindowPointerMove, true);
     };
-  }, [onTouchAction, syncSteerAxis]);
+  }, [assignActionPointer, isPortrait, releaseActionPointer, syncSteerAxis]);
 
   const bindPedal = (key: TouchActionKey) => ({
+    'data-touch-action': key,
     onPointerDown: (e: ReactPointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
-      const set = actionPointersRef.current[key];
-      const wasEmpty = set.size === 0;
-      set.add(e.pointerId);
-      if (wasEmpty) onTouchAction(key, true);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* window safety net */ }
+      assignActionPointer(key, e.pointerId);
     },
     onPointerUp: (e: ReactPointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
-      const set = actionPointersRef.current[key];
-      set.delete(e.pointerId);
-      if (set.size === 0) onTouchAction(key, false);
+      releaseActionPointer(e.pointerId);
     },
-    onPointerCancel: (e: ReactPointerEvent<HTMLButtonElement>) => {
-      const set = actionPointersRef.current[key];
-      set.delete(e.pointerId);
-      if (set.size === 0) onTouchAction(key, false);
-    },
-    onContextMenu: (e: ReactPointerEvent<HTMLButtonElement> | React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-    },
+    onPointerCancel: (e: ReactPointerEvent<HTMLButtonElement>) => releaseActionPointer(e.pointerId),
+    onLostPointerCapture: (e: ReactPointerEvent<HTMLButtonElement>) => releaseActionPointer(e.pointerId),
+    onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => e.preventDefault(),
   });
 
   const leftActive = steerUi > 0.08;
@@ -194,7 +211,7 @@ export function TouchControls({
       : 'h-[62px] w-[58px] min-[390px]:h-[66px] min-[390px]:w-[66px]'
     : isTablet
     ? 'h-[84px] w-[96px]'
-    : 'h-[58px] w-[62px]';
+    : 'h-[clamp(58px,18dvh,78px)] w-[clamp(58px,11vw,86px)]';
 
   const accelBtnClass = isPortrait
     ? isTablet
@@ -202,7 +219,7 @@ export function TouchControls({
       : 'h-[68px] w-[64px] min-[390px]:h-[72px] min-[390px]:w-[70px]'
     : isTablet
     ? 'h-[88px] w-[104px]'
-    : 'h-[62px] w-[68px]';
+    : 'h-[clamp(70px,23dvh,100px)] w-[clamp(76px,14vw,108px)]';
 
   const brakeBtnClass = isPortrait
     ? isTablet
@@ -210,9 +227,13 @@ export function TouchControls({
       : 'h-[58px] w-[56px] min-[390px]:h-[62px] min-[390px]:w-[62px]'
     : isTablet
     ? 'h-[76px] w-[90px]'
-    : 'h-[54px] w-[60px]';
+    : 'h-[clamp(62px,20dvh,88px)] w-[clamp(68px,12vw,92px)]';
 
-  const sideActionClass = isTablet ? 'h-[50px] min-w-[104px] text-xs' : 'h-[36px] min-w-[72px] text-[10px]';
+  const sideActionClass = isTablet
+    ? 'h-[50px] min-w-[104px] text-xs'
+    : isPortrait
+    ? 'h-[36px] min-w-[72px] text-[10px]'
+    : 'h-[clamp(44px,13dvh,58px)] min-w-[96px] text-xs';
 
   return (
     <div className={`pointer-events-none flex w-full flex-col ${isTablet ? 'gap-3' : 'gap-2'}`}>
@@ -287,7 +308,7 @@ export function TouchControls({
       )}
 
       {/* Dual-Hand Control Deck: Generous separation between ALL buttons, never crammed */}
-      <div className="flex w-full items-end justify-between gap-3 min-[390px]:gap-5">
+      <div className="relative flex w-full items-end justify-between gap-3 min-[390px]:gap-5">
         {/* LEFT HAND: NOS comfortably above + separated ESQ / DIR buttons */}
         <div className={`pointer-events-auto flex flex-col items-start touch-none select-none ${isTablet ? 'gap-3.5' : 'gap-2'}`}>
           <button
@@ -318,6 +339,7 @@ export function TouchControls({
               onPointerDown={handleSteerDown('left')}
               onPointerUp={handleSteerPointerEnd}
               onPointerCancel={handleSteerPointerEnd}
+              onLostPointerCapture={handleSteerPointerEnd}
               onContextMenu={(e) => e.preventDefault()}
               className={`${steerBtnClass} flex flex-col touch-none select-none items-center justify-center rounded-2xl border shadow-xl transition-transform duration-75 active:scale-95 ${
                 leftActive
@@ -335,6 +357,7 @@ export function TouchControls({
               onPointerDown={handleSteerDown('right')}
               onPointerUp={handleSteerPointerEnd}
               onPointerCancel={handleSteerPointerEnd}
+              onLostPointerCapture={handleSteerPointerEnd}
               onContextMenu={(e) => e.preventDefault()}
               className={`${steerBtnClass} flex flex-col touch-none select-none items-center justify-center rounded-2xl border shadow-xl transition-transform duration-75 active:scale-95 ${
                 rightActive
@@ -350,7 +373,7 @@ export function TouchControls({
 
         {/* CENTER (Phone Landscape ONLY): ultra-compact telemetry pill so right side stays low & road stays open */}
         {!isPortrait && !isTablet && (
-          <div className="pointer-events-none flex items-center gap-2 rounded-xl border border-white/15 bg-[#0a0d12]/82 px-2.5 py-1.5 shadow-lg backdrop-blur-sm">
+          <div className="pointer-events-none flex min-w-0 items-center gap-2 rounded-xl border border-white/15 bg-[#0a0d12]/82 px-2.5 py-1.5 shadow-lg backdrop-blur-sm max-[565px]:absolute max-[565px]:left-1/2 max-[565px]:top-0 max-[565px]:-translate-x-1/2">
             <div className="flex items-baseline gap-1">
               <span className="font-display font-mono-nums text-lg font-bold italic leading-none text-white">
                 {String(speedKmh).padStart(3, '0')}
@@ -425,7 +448,7 @@ export function TouchControls({
             {...bindPedal('drift')}
             className={`${sideActionClass} flex touch-none select-none items-center justify-center rounded-xl border px-4 font-bold tracking-wide shadow-lg transition-transform duration-75 active:scale-95 ${
               touchActive.drift || isDrifting
-                ? 'border-amber-300 bg-amber-500/50 text-white'
+                ? 'border-amber-200 bg-amber-500/65 text-white ring-2 ring-amber-400/60'
                 : 'border-white/22 bg-[#0a0d12]/88 text-slate-100'
             }`}
           >
@@ -439,7 +462,7 @@ export function TouchControls({
               {...bindPedal('brake')}
               className={`${brakeBtnClass} flex flex-col touch-none select-none items-center justify-center gap-0.5 rounded-2xl border font-bold shadow-xl transition-transform duration-75 active:scale-95 ${
                 touchActive.brake
-                  ? 'border-red-400 bg-red-600/80 text-white'
+                  ? 'border-red-300 bg-red-600/90 text-white ring-2 ring-red-400/60'
                   : 'border-red-400/40 bg-[#0a0d12]/90 text-red-100'
               }`}
             >
@@ -454,7 +477,7 @@ export function TouchControls({
               {...bindPedal('throttle')}
               className={`${accelBtnClass} flex flex-col touch-none select-none items-center justify-center gap-0.5 rounded-2xl border font-bold shadow-xl transition-transform duration-75 active:scale-95 ${
                 touchActive.throttle
-                  ? 'border-amber-200 bg-amber-400 text-slate-950'
+                  ? 'border-amber-100 bg-amber-200 text-slate-950 ring-2 ring-amber-300/60'
                   : 'border-amber-400/80 bg-amber-500/95 text-slate-950'
               }`}
             >

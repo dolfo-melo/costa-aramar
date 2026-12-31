@@ -378,6 +378,7 @@ export default function App() {
   const [showPhoneMenu, setShowPhoneMenu] = useState(false);
   const [touchActive, setTouchActive] = useState<Record<TouchControlKey, boolean>>(EMPTY_TOUCH);
   const [device, setDevice] = useState<DeviceLayout>(() => getDeviceLayout());
+  const [experimentalVehicleModels, setExperimentalVehicleModels] = useState(false);
   const [touchOverride, setTouchOverride] = useState<boolean | null>(null);
   const [garageAutoSpin, setGarageAutoSpin] = useState(true);
   const [challengeRacer, setChallengeRacer] = useState<CityRacer | null>(null);
@@ -3020,6 +3021,12 @@ export default function App() {
           dynamicWeather={dynamicWeather}
           audioOn={audioOn}
           showTouchHud={showTouchHud}
+          experimentalVehicleModels={experimentalVehicleModels}
+          onToggleExperimentalVehicleModels={() => {
+            const enabled = !experimentalVehicleModels;
+            engineRef.current?.setExperimentalVehicleModels(enabled);
+            setExperimentalVehicleModels(enabled);
+          }}
           onResume={() => {
             engineRef.current?.playUiSfx();
             setOverlay('none');
