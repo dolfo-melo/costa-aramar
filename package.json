@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:tablet": "node --import tsx --test tests/tablet-performance.test.ts",
     "cap:sync": "cap sync android",
     "cap:android": "cap open android",
     "cap:build": "npm run build && cap sync android"

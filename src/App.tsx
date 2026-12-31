@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Camera,
   Car,
@@ -22,7 +22,6 @@ import {
   Play,
   Radio as RadioIcon,
   RotateCcw,
-  ArrowDownToLine,
   ShieldAlert,
   SkipBack,
   SkipForward,
@@ -34,6 +33,8 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { RearViewButton } from './components/RearViewButton';
+import { isTabletDevice } from './game/performanceProfile';
 import { ChampionshipPanel } from './components/ChampionshipPanel';
 import { DealershipPanel } from './components/DealershipPanel';
 import { GalleryModal } from './components/GalleryModal';
@@ -47,6 +48,7 @@ import { RacerChallengeModal } from './components/RacerChallengeModal';
 import { RadioModal } from './components/RadioModal';
 import { RallyPaceNoteHud } from './components/RallyPaceNoteHud';
 import { ScreenLoadingOverlay } from './components/ScreenLoadingOverlay';
+import { NewGameConfirmation } from './components/NewGameConfirmation';
 import { SplashScreen } from './components/SplashScreen';
 import { StarterSelectOverlay } from './components/StarterSelectOverlay';
 import { TouchControls, type TouchActionKey } from './components/TouchControls';
@@ -133,8 +135,11 @@ function getDeviceLayout(): DeviceLayout {
     window.matchMedia('(pointer: coarse)').matches ||
     (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
     'ontouchstart' in window;
-  const mobileUA = typeof navigator !== 'undefined' && /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
-  const isTablet = Math.min(width, height) >= 600 && !mobileUA;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const mobileUA = /iPhone|iPod|Android.*Mobile/i.test(ua);
+  const detectedTablet = isTabletDevice(ua, window.screen?.width || width,
+    window.screen?.height || height, navigator.maxTouchPoints || 0);
+  const isTablet = Math.min(width, height) >= 600 && (!mobileUA || detectedTablet);
   return { width, height, isPortrait, isTablet, hasTouch };
 }
 
@@ -415,7 +420,6 @@ export default function App() {
     title: string;
     subtitle: string;
     tip: string;
-    durationMs: number;
     targetOverlay: UIOverlay;
     targetMode: 'title' | 'freeroam' | 'garage';
     previewActive?: boolean;
@@ -425,7 +429,6 @@ export default function App() {
     title: 'Mancos e Furiosos',
     subtitle: 'Costa de Aramar',
     tip: `Carregando 4 cidades, pista do aeroporto e ${VEHICLES.length} veículos nacionais.`,
-    durationMs: 820,
     startup: true,
     targetOverlay: 'title',
     targetMode: 'title',
@@ -503,8 +506,8 @@ export default function App() {
     engineRef.current?.setWaypoint(waypoint);
   }, [waypoint]);
 
-  // Persist save changes to local session storage (wipe on reset until starter car is purchased)
-  useEffect(() => {
+  // Commit career data synchronously on React commit, before Android can suspend the page.
+  useLayoutEffect(() => {
     try {
       if (save.hasStarted && save.ownedIds.length > 0) {
         localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -599,6 +602,11 @@ export default function App() {
     engineRef.current?.setTouchSteerAxis(axis);
   }, []);
 
+  const handleRearViewChange = useCallback((active: boolean) => {
+    const accepted = engineRef.current?.setRearView(active) ?? false;
+    setRearView(accepted);
+  }, []);
+
   const releaseAllTouch = useCallback(() => {
     (Object.keys(EMPTY_TOUCH) as TouchControlKey[]).forEach((key) => {
       engineRef.current?.setTouchControl(key, false);
@@ -610,7 +618,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (overlay !== 'none' || loadingRace !== null || screenLoading !== null || !showTouchHud) {
+    if (overlay !== 'none' || loadingRace !== null || screenLoading !== null || !showTouchHud || hud.race?.introActive || hud.takedownActive || hud.crashActive) {
       releaseAllTouch();
     }
     const shouldPauseEngine =
@@ -622,7 +630,7 @@ export default function App() {
       loadingRace !== null ||
       screenLoading !== null;
     engineRef.current?.setPaused(shouldPauseEngine);
-  }, [overlay, loadingRace, screenLoading, showTouchHud, releaseAllTouch]);
+  }, [overlay, loadingRace, screenLoading, showTouchHud, hud.race?.introActive, hud.takedownActive, hud.crashActive, releaseAllTouch]);
 
   useEffect(() => {
     const onBlur = () => releaseAllTouch();
@@ -1066,7 +1074,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (loadingRace || screenLoading) return;
+      if (loadingRace || screenLoading || confirmNewGame) return;
       if (overlay === 'cutscene' || overlay === 'starter') return;
       if (overlay === 'venue-cutscene') {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
@@ -1156,6 +1164,7 @@ export default function App() {
     overlay,
     loadingRace,
     screenLoading,
+    confirmNewGame,
     raceResult,
     hud.nearGarage,
     hud.nearDealership,
@@ -1266,7 +1275,6 @@ export default function App() {
       title: 'Oficina São Jerônimo · Costa de Aramar',
       subtitle: `${spec.brandName} ${spec.name}`,
       tip: 'Use Esc ou P para pausar, C para câmera e M para abrir o mapa de eventos.',
-      durationMs: 2000,
       targetOverlay: 'venue-cutscene',
       targetMode: 'freeroam',
       exitVenueKind: 'garage',
@@ -1282,7 +1290,6 @@ export default function App() {
       title: 'Modo Livre · Costa de Aramar',
       subtitle: `${activeSpec.brandName} ${activeSpec.name}`,
       tip: 'Use Esc ou P para pausar, C para câmera e M para abrir o mapa de eventos.',
-      durationMs: 560,
       targetOverlay: 'none',
       targetMode: 'freeroam',
     });
@@ -1318,7 +1325,6 @@ export default function App() {
       title: 'Mancos e Furiosos',
       subtitle: 'Menu Principal',
       tip: 'Seu saldo, veículos e vitórias ficam salvos automaticamente.',
-      durationMs: 520,
       targetOverlay: 'title',
       targetMode: 'title',
     });
@@ -1492,15 +1498,15 @@ export default function App() {
     : 0;
 
   return (
-    <div className={`relative h-full w-full overflow-hidden bg-[#090b0f] ${isPhoneLandscape ? 'phone-landscape' : ''}`}>
+    <div className={`relative h-full w-full overflow-hidden bg-[#090b0f] ${isPhoneLandscape ? 'phone-landscape' : ''} ${device.isTablet && device.hasTouch ? 'tablet-performance-ui' : ''}`}>
       {/* Dedicated isolated WebGL canvas container */}
       <div ref={mountRef} className="fixed inset-0 z-0 touch-none" />
 
       {/* TITLE SCREEN OVERLAY (open 3D golden-hour Orla scene remains visible!) */}
       {overlay === 'title' && (
-        <div className="title-overlay pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 pt-safe pb-safe sm:p-6 md:p-10">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 max-w-xl">
+        <div inert={confirmNewGame} className="title-overlay pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 pt-safe pb-safe sm:p-6 md:p-10">
+          <div className="title-header flex items-start justify-between gap-3">
+            <div className="title-brand min-w-0 max-w-xl">
               <div className="text-[11px] font-semibold tracking-[0.2em] text-amber-300 uppercase sm:text-xs">
                 Costa de Aramar
               </div>
@@ -1511,7 +1517,7 @@ export default function App() {
                 Quatro cidades ligadas pela rodovia circular, {VEHICLES.length} veículos nacionais inspirados nos clássicos dos anos 90 e 2000, oficina modular e perseguições.
               </p>
             </div>
-            <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+            <div className="title-toolbar pointer-events-auto flex shrink-0 items-center gap-2">
               <button
                 onClick={openRadio}
                 title="Rádio"
@@ -1543,8 +1549,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pointer-events-auto flex flex-col items-stretch justify-between gap-2.5 sm:gap-4 md:flex-row md:items-end">
-            <div className="space-y-2">
+          <div className="title-footer pointer-events-auto flex flex-col items-stretch justify-between gap-2.5 sm:gap-4 md:flex-row md:items-end">
+            <div className="title-actions space-y-2">
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <button
                   onClick={openFreeroam}
@@ -1615,12 +1621,12 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="hidden text-[11px] text-slate-300 drop-shadow sm:block">
+              <div className="title-keyboard-hint hidden text-[11px] text-slate-300 drop-shadow sm:block">
                 WASD Dirigir · Espaço Drift · Shift Nitro · C Câmera · V Olhar atrás · R Reset · Esc Pausa
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-white/15 bg-[#0a0d12]/82 px-3.5 py-2 sm:block sm:px-4 sm:py-2.5 sm:text-right">
+            <div className="title-save-summary flex items-center justify-between rounded-lg border border-white/15 bg-[#0a0d12]/82 px-3.5 py-2 sm:block sm:px-4 sm:py-2.5 sm:text-right">
               {save.hasStarted ? (
                 <>
                   <div className="text-[11px] text-slate-400">
@@ -1644,38 +1650,16 @@ export default function App() {
             </div>
           </div>
 
-          {/* Confirm New Game Wipe Dialog */}
-          {confirmNewGame && (
-            <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
-              <div className="w-full max-w-sm rounded-xl border border-amber-500/40 bg-[#090d16] p-5 shadow-2xl">
-                <div className="text-[11px] font-semibold text-amber-400">Reiniciar Progresso</div>
-                <h3 className="font-display mt-1 text-xl font-bold italic text-white">
-                  Iniciar Novo Jogo?
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                  Isso vai apagar seu save atual da sessão local (R$ {save.credits.toLocaleString('pt-BR')},{' '}
-                  {save.ownedIds.length} {save.ownedIds.length === 1 ? 'veículo' : 'veículos'} e{' '}
-                  {save.wonEvents.length} {save.wonEvents.length === 1 ? 'vitória' : 'vitórias'}) e iniciar a
-                  introdução.
-                </p>
-                <div className="mt-5 flex gap-2">
-                  <button
-                    onClick={() => setConfirmNewGame(false)}
-                    className="min-h-[42px] flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    onClick={beginNewGameFlow}
-                    className="min-h-[42px] flex-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-                  >
-                    Reiniciar Save
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
+      )}
+      {overlay === 'title' && confirmNewGame && (
+        <NewGameConfirmation
+          credits={save.credits}
+          vehicleCount={save.ownedIds.length}
+          winCount={save.wonEvents.length}
+          onCancel={() => setConfirmNewGame(false)}
+          onConfirm={beginNewGameFlow}
+        />
       )}
 
       {/* INTRODUCTORY CUTSCENE */}
@@ -1820,11 +1804,11 @@ export default function App() {
 
       {/* ACTIVE DRIVING / RACE HUD */}
       {overlay === 'none' && !hud.race?.introActive && !hud.takedownActive && !hud.crashActive && (
-        <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-safe pt-safe pb-safe">
+        <div className="driving-hud pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-safe pt-safe pb-safe">
           {/* Top Bar */}
-          <div className="flex items-start justify-between gap-2 sm:gap-4">
+          <div className="driving-top flex items-start justify-between gap-2 sm:gap-4">
             {/* Top-left: Location + Active Race / Police */}
-            <div className="min-w-0 space-y-1.5 sm:space-y-2">
+            <div className="driving-top-left min-w-0 space-y-1.5 sm:space-y-2">
               <div
                 className={`pointer-events-auto inline-flex items-center rounded-lg border border-white/12 bg-[#0a0d12]/84 ${
                   !device.isTablet
@@ -1835,7 +1819,7 @@ export default function App() {
                 <span className={`font-display truncate font-bold text-white ${!device.isTablet ? 'text-[10px]' : 'text-xs sm:text-sm'}`}>
                   {hud.currentCity}
                 </span>
-                <span className="hidden text-slate-500 sm:inline">·</span>
+                <span className={`text-slate-500 ${device.isTablet ? 'hidden sm:inline' : 'hidden'}`}>·</span>
                 <span className={`hidden whitespace-nowrap text-slate-300 ${!device.isTablet ? '' : 'sm:inline text-xs'}`}>
                   {hud.surface}
                 </span>
@@ -2163,7 +2147,7 @@ export default function App() {
             </div>
 
             {/* Top-right: Quick Nav (compact 1-row on phones, full on tablets/desktop) + Minimap */}
-            <div className="flex shrink-0 flex-col items-end gap-1 sm:gap-2">
+            <div className="driving-top-right flex shrink-0 flex-col items-end gap-1 sm:gap-2">
               {!device.isTablet ? (
                 <div className="pointer-events-auto flex flex-col items-end gap-1">
                   <div className="flex items-center gap-1">
@@ -2184,29 +2168,7 @@ export default function App() {
                     >
                       <Camera className="h-3.5 w-3.5" />
                     </button>
-                      <button
-                        type="button"
-                        aria-label="Segure para olhar para trás"
-                        title="Olhar para trás (segure V)"
-                        aria-pressed={rearView}
-                        onPointerDown={(e) => {
-                          if (e.pointerType === 'mouse' && e.button !== 0) return;
-                          e.preventDefault();
-                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
-                          engineRef.current?.setRearView(true);
-                          setRearView(true);
-                        }}
-                        onPointerUp={(e) => {
-                          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-                          engineRef.current?.setRearView(false);
-                          setRearView(false);
-                        }}
-                        onPointerCancel={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        onLostPointerCapture={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        className={`rear-view-button flex h-8 w-8 touch-none items-center justify-center rounded-lg border cursor-pointer ${rearView ? 'border-amber-400 bg-amber-500/35 text-amber-200' : 'border-white/12 bg-[#0a0d12]/88 text-sky-300'}`}
-                      >
-                        <ArrowDownToLine className="h-3.5 w-3.5" />
-                      </button>
+                      {!showTouchHud && <RearViewButton active={rearView} onChange={handleRearViewChange} />}
                     <button
                       onClick={handleReturnToRoad}
                       title="Retornar para a pista mais próxima"
@@ -2351,6 +2313,7 @@ export default function App() {
                   >
                     <Gamepad2 className="h-3.5 w-3.5" />
                   </button>
+                  {!showTouchHud && <RearViewButton active={rearView} onChange={handleRearViewChange} />}
                   {showTouchHud && (
                     <>
                       <button
@@ -2360,29 +2323,7 @@ export default function App() {
                       >
                         <Camera className="h-3.5 w-3.5 text-sky-300" />
                       </button>
-                      <button
-                        type="button"
-                        aria-label="Segure para olhar para trás"
-                        title="Olhar para trás (segure V)"
-                        aria-pressed={rearView}
-                        onPointerDown={(e) => {
-                          if (e.pointerType === 'mouse' && e.button !== 0) return;
-                          e.preventDefault();
-                          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { return; }
-                          engineRef.current?.setRearView(true);
-                          setRearView(true);
-                        }}
-                        onPointerUp={(e) => {
-                          if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-                          engineRef.current?.setRearView(false);
-                          setRearView(false);
-                        }}
-                        onPointerCancel={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        onLostPointerCapture={() => { engineRef.current?.setRearView(false); setRearView(false); }}
-                        className={`rear-view-button flex h-8 w-8 touch-none items-center justify-center rounded-lg border cursor-pointer ${rearView ? 'border-amber-400 bg-amber-500/35 text-amber-200' : 'border-white/12 bg-[#0a0d12]/88 text-sky-300'}`}
-                      >
-                        <ArrowDownToLine className="h-3.5 w-3.5" />
-                      </button>
+
                       <button
                         onClick={handleReturnToRoad}
                         title="Retornar para a pista mais próxima (R)"
@@ -2444,7 +2385,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className={`pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
+              <div className={`driving-minimap pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
                 <Minimap
                   playerX={hud.playerX}
                   playerZ={hud.playerZ}
@@ -2494,7 +2435,7 @@ export default function App() {
           )}
 
           {/* Center ONLY for Start Countdown / Wrong Way + compact Touch Proximity Prompts */}
-          <div className="flex flex-col items-center justify-center gap-1.5 px-2">
+          <div className="driving-center flex min-h-0 flex-col items-center justify-center gap-1.5 px-2">
             {hud.race && !hud.race.introActive && hud.race.countdown > 0.1 && (
               <div className="font-display text-6xl font-bold italic text-amber-400 drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-8xl">
                 {Math.ceil(hud.race.countdown)}
@@ -2577,6 +2518,8 @@ export default function App() {
               }}
               onTouchAction={setTouchControl}
               onSteerAxisChange={handleSteerAxisChange}
+              rearViewActive={rearView}
+              onRearViewChange={handleRearViewChange}
             />
           ) : (
             <div className="flex items-end justify-between gap-4">
@@ -2961,7 +2904,7 @@ export default function App() {
             setOverlay('gallery');
           }}
           collectedPhotos={Object.keys(capturedPhotos)}
-          collectibles={hud.collectibles}
+          collectibles={engineRef.current?.getCollectiblesSnapshot() ?? hud.collectibles}
           collectiblesFound={save.collectiblesFound ?? 0}
           smashedBillboardIds={save.smashedBillboardIds ?? []}
           jumpedRampIds={save.jumpedRampIds ?? []}
@@ -3160,7 +3103,6 @@ export default function App() {
           title={screenLoading.title}
           subtitle={screenLoading.subtitle}
           tip={screenLoading.tip}
-          durationMs={screenLoading.durationMs}
           onComplete={handleCompleteScreenLoading}
         />
       )}

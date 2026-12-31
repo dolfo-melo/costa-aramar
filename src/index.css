@@ -19,6 +19,8 @@
     background-color: #090b0f;
     font-family: var(--font-sans);
     overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     user-select: none;
@@ -176,46 +178,20 @@
 .phone-landscape .title-overlay {
   padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
 }
-.phone-landscape .title-overlay h1 { font-size: clamp(26px, 7dvh, 40px); line-height: 1.1; }
-.phone-landscape .title-overlay > div:first-child { gap: 5px; }
-.phone-landscape .title-overlay > div:first-child > div:last-child { gap: 4px; }
-.phone-landscape .title-overlay > div:last-child {
-  flex-direction: row; align-items: flex-end; gap: 8px;
-}
-.phone-landscape .title-overlay > div:last-child > div:first-child { min-width: 0; }
-.phone-landscape .title-overlay > div:last-child > div:last-child { flex: 0 1 145px; min-width: 0; }
-.phone-landscape .title-overlay > div:last-child button { min-height: 40px; padding: 5px 10px; font-size: 11px; }
-.phone-landscape .title-overlay > div:last-child .space-y-2 > div:last-child { display: none; }
+.phone-landscape .title-brand h1 { font-size: clamp(26px, 7dvh, 40px); line-height: 1.1; }
+.phone-landscape .title-header { gap: 5px; }
+.phone-landscape .title-toolbar { gap: 4px; }
+.phone-landscape .title-footer { flex-direction: row; align-items: flex-end; gap: 8px; }
+.phone-landscape .title-actions { min-width: 0; }
+.phone-landscape .title-save-summary { flex: 0 1 145px; min-width: 0; }
+.phone-landscape .title-actions button { min-height: 40px; padding: 5px 10px; font-size: 11px; }
+.phone-landscape .title-keyboard-hint { display: none; }
 .phone-landscape .race-hud-card { width: 192px; max-width: 100%; }
 .phone-landscape .race-hud-metrics { grid-template-columns: .8fr .8fr .9fr 1.4fr; column-gap: 3px; }
 .phone-landscape .race-hud-metrics > div { min-width: 0; }
 .phone-landscape .race-hud-metrics > div > div:last-child { font-size: 11px; line-height: 1.3; white-space: nowrap; }
 .phone-landscape .race-hud-metrics > div:last-child > div:last-child { font-size: 10px; }
 .phone-landscape .rear-view-button { min-width: 36px; min-height: 36px; }
-.phone-landscape .race-loading-phone {
-  overflow: hidden;
-  padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
-}
-.phone-landscape .race-loading-phone .race-loading-shell {
-  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-  width: 100%; min-height: 0; height: 100%; max-width: none; gap: 6px;
-}
-.phone-landscape .race-loading-phone .race-loading-header {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center;
-}
-.phone-landscape .race-loading-phone .race-loading-header h1 { font-size: clamp(16px, 5dvh, 24px); line-height: 1.08; }
-.phone-landscape .race-loading-phone .race-loading-metrics {
-  grid-template-columns: .7fr 1fr 1fr 1.25fr; gap: 5px; min-width: 0; padding-left: 6px;
-}
-.phone-landscape .race-loading-phone .race-loading-metrics > div { min-width: 0; }
-.phone-landscape .race-loading-phone .race-loading-metrics > div > div:first-child { font-size: 8px; }
-.phone-landscape .race-loading-phone .race-loading-metrics > div > div:last-child { font-size: clamp(10px, 1.6vw, 14px); }
-.phone-landscape .race-loading-phone .race-loading-center { min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.phone-landscape .race-loading-phone .race-loading-car-data { min-height: 0; flex-wrap: nowrap; }
-.phone-landscape .race-loading-phone .race-loading-car-data > div:first-child { min-width: 0; }
-.phone-landscape .race-loading-phone .race-loading-car-data > div:last-child { flex-wrap: wrap; gap: 2px 6px; }
-.phone-landscape .race-loading-phone .race-loading-footer { min-width: 0; }
-.phone-landscape .race-loading-phone .race-loading-footer button { min-height: 40px; }
 .phone-landscape .map-modal-panel { padding: 5px; gap: 4px; }
 .phone-landscape .pause-tab-panel { padding: 7px; gap: 5px; }
 .phone-landscape .pause-tab-panel header { padding-bottom: 4px; }
@@ -253,9 +229,7 @@
 .phone-landscape .radio-panel > div:first-child p { display: none; }
 .phone-landscape .radio-panel > div:nth-child(2) button { min-height: 36px; padding-block: 4px; }
 @media (orientation:landscape) and (max-height:350px) {
-  .phone-landscape .race-loading-phone .race-loading-header h1 { font-size: 16px; }
-  .phone-landscape .race-loading-phone .race-loading-car-data > div:last-child { display:none; }
-  .phone-landscape .title-overlay > div:last-child > div:last-child { display:none; }
+  .phone-landscape .title-save-summary { display: none; }
   .phone-landscape .race-hud-card { width: 178px; padding: 4px; }
 }
 .brand-splash {
@@ -276,15 +250,6 @@
 @media (prefers-reduced-motion: reduce) { .brand-splash-progress span { animation: none; width: 100%; } }
 
 /* The phone profile also covers high-density devices whose CSS height is >599. */
-.phone-landscape .race-loading-phone .race-loading-header p { display: none; }
-.phone-landscape .race-loading-phone .race-loading-header > div:first-child > div:first-child { font-size: 9px; letter-spacing: .04em; gap: 4px; }
-.phone-landscape .race-loading-phone .race-loading-car, .phone-landscape .race-loading-phone .race-loading-track { min-height: 0; }
-.phone-landscape .race-loading-phone .race-loading-photo { min-height: 0; flex: 1 1 0; aspect-ratio: auto; }
-.phone-landscape .race-loading-phone .race-loading-diagram { margin: 0; flex: 1 1 0; min-height: 0; padding: 2px; }
-.phone-landscape .race-loading-phone .race-loading-diagram svg { max-height: 100%; }
-.phone-landscape .race-loading-phone .race-loading-car-data { margin: 0; padding: 5px 8px; }
-.phone-landscape .race-loading-phone .race-loading-track { padding: 6px; }
-.phone-landscape .race-loading-phone .race-loading-footer > div { flex-direction: row; align-items: center; }
 .phone-landscape .phone-modal-overlay {
   padding: var(--phone-top) var(--phone-right) var(--phone-bottom) var(--phone-left);
 }
@@ -297,3 +262,211 @@
 .phone-landscape .map-modal-panel .map-fit-viewport button svg { width: 10px; height: 10px; }
 .phone-landscape .gallery-header { padding: 5px 8px; gap: 4px; }
 .phone-landscape .gallery-header h2 { font-size: 16px; line-height: 1.1; }
+
+.standby-screen {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #cbd5e1;
+  background: #090b0f;
+  font-size: 14px;
+}
+
+/* Mobile GPUs otherwise have to blur the changing full-screen WebGL surface
+   behind every HUD panel. Opaque/translucent panel colors remain unchanged. */
+.tablet-performance-ui [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* The reset dialog is independent of the title footer and can shrink safely
+   in either orientation. Only its body may scroll; controls remain visible. */
+.new-game-overlay {
+  display: grid; place-items: center; box-sizing: border-box;
+  background: #000b;
+  padding: max(8px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))
+    max(12px, env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px))
+    max(8px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+    max(12px, env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  pointer-events: auto;
+}
+.new-game-dialog {
+  box-sizing: border-box; width: min(100%, 480px); min-width: 0; max-height: 100%;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px;
+  overflow: hidden; padding: 18px; border: 1px solid #f59e0b66;
+  border-radius: 12px; background: #090d16; box-shadow: 0 16px 52px #0009;
+  color: #f8fafc;
+}
+.new-game-dialog h2 { font-size: clamp(20px, 4.8vh, 28px); line-height: 1.15; font-weight: 700; font-style: italic; margin: 0; }
+.new-game-body { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; }
+.new-game-body p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; color: #cbd5e1; overflow-wrap: anywhere; }
+.new-game-stats { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.new-game-stats > div { min-width: 0; border: 1px solid #ffffff16; border-radius: 7px; padding: 7px; background: #ffffff08; }
+.new-game-stats dt { font-size: 11px; line-height: 1.3; color: #94a3b8; }
+.new-game-stats dd { font-size: 13px; font-weight: 700; line-height: 1.4; color: #fbbf24; margin: 3px 0 0; overflow-wrap: anywhere; }
+.new-game-actions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.new-game-actions button {
+  min-width: 0; min-height: 44px; padding: 7px 10px; font-size: 14px; line-height: 1.2;
+  font-weight: 700; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere;
+  border: 1px solid #ffffff26; background: #ffffff0d; color: #e2e8f0;
+}
+.new-game-actions button:last-child { background: #f59e0b; color: #090d16; border-color: #f59e0b; }
+.new-game-actions button:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+@media (orientation: landscape) and (max-height: 440px) {
+  .new-game-dialog { padding: 12px; gap: 8px; }
+  .new-game-body p { font-size: 13px; margin-bottom: 6px; }
+  .new-game-stats > div { padding: 5px 7px; }
+}
+@media (max-width: 350px) { .new-game-dialog { padding: 10px; } }
+
+/* Fractional tracks are capped independently of content: the middle of the
+   safe landscape viewport always retains at least 59% for the 3D scene. */
+.intro-cinematic {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: min(52px, 16%) minmax(0, 1fr) min(88px, 25%);
+  padding: max(2px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))
+    max(4px, env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px))
+    max(2px, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+    max(4px, env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+}
+.intro-cinematic-top, .intro-cinematic-bottom {
+  min-width: 0; min-height: 0; overflow: hidden;
+  background: #060912d9; color: #e2e8f0;
+  border: 1px solid #ffffff13; border-radius: 8px;
+}
+.intro-cinematic-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px; gap: 8px; }
+.intro-cinematic-scene { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: clamp(10px, 2.8vh, 13px); line-height: 1.1; }
+.intro-cinematic-scene span:first-child { font-weight: 700; color: #fbbf24; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.intro-cinematic-scene span:last-child { flex: none; white-space: nowrap; color: #94a3b8; }
+.intro-cinematic-actions { display: flex; height: 100%; align-items: center; gap: 6px; flex: none; }
+.intro-cinematic-actions button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; height: min(44px, 100%);
+  padding: 2px 9px; font-size: clamp(11px, 3vh, 14px); line-height: 1.15; font-weight: 700;
+  white-space: nowrap; cursor: pointer; border: 1px solid #ffffff26; border-radius: 6px;
+  color: #e2e8f0; background: #ffffff0d;
+}
+.intro-cinematic-actions button:last-child { color: #090d16; background: #f59e0b; border-color: #f59e0b; }
+.intro-cinematic-actions svg { width: 14px; height: 14px; flex: none; }
+.intro-cinematic-bottom { display: grid; grid-template-rows: minmax(0,1fr) min(24px, 30%); gap: 2px; padding: 4px 8px; }
+.intro-cinematic-copy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 0; overflow: hidden; }
+.intro-cinematic-heading { min-width: 0; }
+.intro-cinematic-heading > div { font-size: clamp(9px,2.4vh,12px); font-weight: 600; line-height: 1.15; color: #fbbf24; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.intro-cinematic-heading h2 { font-size: clamp(14px,4vh,22px); line-height: 1.06; font-style: italic; font-weight: 700; color: white; margin: 2px 0 0; }
+.intro-cinematic-heading h2, .intro-cinematic-copy p {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.intro-cinematic-copy p { font-size: clamp(10px,2.8vh,14px); line-height: 1.3; text-align: right; color: #cbd5e1; margin: 0; }
+.intro-cinematic-timeline { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 5px; min-width: 0; min-height: 0; }
+.intro-cinematic-timeline button { display: flex; width: 100%; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; cursor: pointer; }
+.intro-cinematic-track { display: block; width: 100%; height: 4px; background: #ffffff2b; border-radius: 4px; overflow: hidden; }
+.intro-cinematic-track > span { display: block; height: 100%; background: #f59e0baa; }
+.intro-cinematic-timeline button[aria-current="step"] .intro-cinematic-track { outline: 1px solid #fbbf24; }
+.intro-cinematic-timeline button[aria-current="step"] .intro-cinematic-track > span { background: #fbbf24; }
+@media (orientation: portrait) {
+  .intro-cinematic { grid-template-rows: 50px minmax(0,1fr) min(142px, 30%); }
+  .intro-cinematic-copy { grid-template-columns: minmax(0,1fr); gap: 4px; align-content: center; }
+  .intro-cinematic-copy p { text-align: left; -webkit-line-clamp: 3; }
+}
+@media (max-width: 425px) {
+  .intro-cinematic-scene { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .intro-cinematic-scene span:first-child { max-width: 100%; }
+  .intro-cinematic-actions button { padding-inline: 6px; }
+  .intro-cinematic-actions svg { width: 12px; height: 12px; }
+}
+@media (orientation: landscape) and (max-height: 320px) {
+  .intro-cinematic-heading h2 { font-size: 13px; -webkit-line-clamp: 1; }
+  .intro-cinematic-copy { gap: 6px; }
+  .intro-cinematic-copy p { font-size: 10px; line-height: 1.15; }
+}
+
+/* True bounded map viewport: zoom/pan transform only the image and pins.
+   Its intrinsic canvas dimensions never determine the surrounding layout. */
+.map-modal-panel { min-width: 0; }
+.map-fit-frame { position: relative; min-height: 0; min-width: 0; }
+.map-fit-viewport { position: absolute; inset: 0; }
+.map-fit-inner { min-width: 0; min-height: 0; max-height: none; }
+.map-mode-bar > div { flex-wrap: wrap; min-width: 0; }
+.map-modal-tabs { flex-wrap: wrap; }
+@media (max-width: 540px) {
+  .map-modal-header { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px; }
+  .map-modal-tabs { grid-column: 1 / -1; grid-row: 2; }
+  .map-modal-header > button { grid-column: 2; grid-row: 1; }
+  .map-modal-tabs button { flex: 1 1 auto; padding-inline: 7px; }
+}
+@media (orientation: landscape) and (max-height: 680px) {
+  .map-modal-panel { height: 100%; max-height: 100%; max-width: none; gap: 4px; }
+  .map-modal-header { gap: 5px; }
+  .map-modal-tabs button { min-height: 36px; padding: 3px 9px; }
+  .map-mode-bar button { min-height: 28px; padding-block: 3px; }
+}
+
+/* Short wide screens must never inherit desktop sm typography/widths solely
+   because the phone has a wide aspect ratio. The race header and footer are
+   outside the minmax(0,1fr) art row, so the loading button never clips. */
+@media (orientation: landscape) and (max-height: 680px) {
+  .race-loading { overflow: hidden; box-sizing: border-box; padding: max(6px,env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px),var(--safe-area-inset-right,0px)) max(6px,env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px),var(--safe-area-inset-left,0px)); }
+  .race-loading .race-loading-shell { display: grid; grid-template-rows: auto minmax(0,1fr) auto; height: 100%; min-height: 0; width: 100%; max-width: none; gap: 6px; }
+  .race-loading .race-loading-header { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); align-items: center; gap: 7px; padding-bottom: 5px; }
+  .race-loading .race-loading-header h1 { font-size: clamp(16px, 4.7dvh, 25px); line-height: 1.1; overflow-wrap: anywhere; }
+  .race-loading .race-loading-header p { display: none; }
+  .race-loading .race-loading-header > div:first-child > div:first-child { font-size: 9px; letter-spacing: .02em; gap: 3px; line-height: 1.2; }
+  .race-loading .race-loading-metrics { min-width: 0; grid-template-columns: minmax(0,.65fr) minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.4fr); gap: 4px; padding: 0 0 0 5px; border-top: 0; border-left: 1px solid #ffffff1a; }
+  .race-loading .race-loading-metrics > div { min-width: 0; }
+  .race-loading .race-loading-metrics > div > div:first-child { font-size: clamp(8px, 1.35vw, 10px); letter-spacing: 0; }
+  .race-loading .race-loading-metrics > div > div:last-child { font-size: clamp(10px, 1.65vw, 16px); white-space: nowrap; line-height: 1.2; }
+  .race-loading .race-loading-center { min-height: 0; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .race-loading .race-loading-car, .race-loading .race-loading-track { min-height: 0; min-width: 0; }
+  .race-loading .race-loading-photo { min-height: 0; aspect-ratio: auto; flex: 1 1 0; }
+  .race-loading .race-loading-car-data { margin: 0; padding: 4px 7px; gap: 3px; min-width: 0; }
+  .race-loading .race-loading-track { padding: 5px; gap: 3px; }
+  .race-loading .race-loading-diagram { margin: 0; min-height: 0; flex: 1 1 0; padding: 2px; }
+  .race-loading .race-loading-diagram svg { max-height: 100%; }
+  .race-loading .race-loading-footer { min-width: 0; padding-top: 4px; }
+  .race-loading .race-loading-footer > div { flex-direction: row; align-items: center; gap: 5px; }
+  .race-loading .race-loading-footer button { min-height: 40px; font-size: 11px; padding: 4px 10px; }
+}
+
+/* Cockpit: separate bounded top and bottom, height-responsive controls.
+   The center is left for the road and race notices. */
+@media (orientation: landscape) and (max-height: 599px) {
+  .driving-hud { display: grid; grid-template-rows: auto minmax(0,1fr) auto; gap: 2px; padding-top: max(5px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top,0px)); padding-bottom: max(5px, env(safe-area-inset-bottom,0px), var(--safe-area-inset-bottom,0px)); }
+  .driving-top { min-height: 0; max-height: 55dvh; }
+  .driving-top-left, .driving-top-right { max-height: 54dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .driving-top-left { min-width: 0; max-width: 45%; }
+  .driving-top-right { min-width: 0; max-width: 54%; }
+  .driving-top-right > div { max-width: 100%; }
+  .driving-top-right > div:first-child > div { flex-wrap: wrap; justify-content: flex-end; }
+  .driving-top-left > div { max-width: 100%; }
+  .driving-center { overflow: hidden; }
+  .touch-deck, .touch-deck-row { min-width: 0; }
+  .touch-deck-row { column-gap: 5px; }
+  .touch-left,.touch-right { gap: clamp(3px, 1.5dvh, 8px); }
+  .touch-left > div,.touch-right > div { gap: clamp(4px,1.2vw,12px); }
+  .touch-left button[aria-label^="Virar"] { width: clamp(48px, 10vw, 80px); height: clamp(44px, 17dvh, 74px); }
+  .touch-right button[data-touch-action="throttle"] { width: clamp(60px, 13vw,100px); height: clamp(52px,21dvh,90px); }
+  .touch-right button[data-touch-action="brake"] { width: clamp(54px, 12vw,86px); height: clamp(47px,18dvh,80px); }
+  .touch-deck button[data-touch-action="drift"], .touch-deck button[data-touch-action="nitro"] { min-width: clamp(62px, 11vw, 94px); min-height: 38px; height: clamp(38px,11dvh,50px); padding-inline: 6px; }
+  .touch-deck .rear-view-button { min-width: 58px; min-height: 44px; }
+  .race-hud-card { box-sizing: border-box; }
+  .race-hud-metrics { grid-template-columns: minmax(0,.75fr) minmax(0,.75fr) minmax(0,.95fr) minmax(0,1.25fr); gap: 3px; }
+  .race-hud-metrics > div > div:last-child { font-size: 10px; white-space: nowrap; line-height: 1.2; }
+  .race-hud-metrics > div > div:first-child { font-size: 9px; line-height: 1.2; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .driving-top { max-height: 49dvh; }
+  .driving-top-left,.driving-top-right { max-height: 48dvh; }
+  .touch-speedo { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); padding: 4px 6px; gap: 4px; }
+  .touch-speedo > div:last-child { display: none; }
+  .driving-minimap canvas { max-height: 66px; object-fit: contain; }
+}
+
+@media (orientation: landscape) and (max-width: 540px) {
+  .race-loading .race-loading-header { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .race-loading .race-loading-metrics { border-left: 0; padding: 0; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .touch-speedo { position: absolute; bottom: 0; top: auto; left: 50%; transform: translateX(-50%); padding: 3px 5px; }
+  .touch-speedo > div:last-child { display: none; }
+}

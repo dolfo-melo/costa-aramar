@@ -1,3 +1,4 @@
+import { headlightProjectionAlpha } from './headlightProjection';
 import * as THREE from 'three';
 
 export interface ProceduralTextureSet {
@@ -60,8 +61,8 @@ function finalizeTexture(
   return tex;
 }
 
-export function createProceduralTextures(renderer: THREE.WebGLRenderer): ProceduralTextureSet {
-  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotropyLimit = 16): ProceduralTextureSet {
+  const maxAniso = Math.min(anisotropyLimit, renderer.capabilities.getMaxAnisotropy());
 
   // 1. Asphalt (urban avenues — warm sun-weathered charcoal tarmac with subtle tire wear)
   const [ac, actx] = makeCanvas(512, 512);
@@ -662,31 +663,21 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
   wnCtx.putImageData(wImg, 0, 0);
   const waterNormal = finalizeTexture(wnc, maxAniso, 38, 30, true, false);
 
-  // 19. Twin-Beam Headlight Ground Cone (bright additive projection on dark roads)
+  // 19. Feathered twin-beam ground wash. Both the near edge and side edges
+  // reach alpha 0, so the footprint never has a hard horizontal cutoff.
   const [hlc, hlCtx] = makeCanvas(256, 256);
-  hlCtx.clearRect(0, 0, 256, 256);
-  const drawBeam = (baseX: number, topLeftX: number, topRightX: number) => {
-    const grad = hlCtx.createLinearGradient(baseX, 256, (topLeftX + topRightX) * 0.5, 0);
-    grad.addColorStop(0, 'rgba(255, 252, 236, 0.96)');
-    grad.addColorStop(0.28, 'rgba(255, 246, 214, 0.62)');
-    grad.addColorStop(0.68, 'rgba(255, 240, 198, 0.22)');
-    grad.addColorStop(1, 'rgba(255, 240, 198, 0)');
-    hlCtx.fillStyle = grad;
-    hlCtx.beginPath();
-    hlCtx.moveTo(baseX - 18, 256);
-    hlCtx.lineTo(baseX + 18, 256);
-    hlCtx.lineTo(topRightX, 0);
-    hlCtx.lineTo(topLeftX, 0);
-    hlCtx.closePath();
-    hlCtx.fill();
-  };
-  drawBeam(94, 4, 152);
-  drawBeam(162, 104, 252);
-  const centerWash = hlCtx.createRadialGradient(128, 232, 8, 128, 165, 130);
-  centerWash.addColorStop(0, 'rgba(255, 250, 230, 0.55)');
-  centerWash.addColorStop(1, 'rgba(255, 240, 198, 0)');
-  hlCtx.fillStyle = centerWash;
-  hlCtx.fillRect(0, 0, 256, 256);
+  const beamPixels = hlCtx.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) {
+    const distance = 1 - y / 255; // bottom texel is at the front bumper
+    for (let x = 0; x < 256; x++) {
+      const offset = (y * 256 + x) * 4;
+      beamPixels.data[offset] = 255;
+      beamPixels.data[offset + 1] = 249;
+      beamPixels.data[offset + 2] = 233;
+      beamPixels.data[offset + 3] = Math.round(headlightProjectionAlpha(x / 255 * 2 - 1, distance) * 255);
+    }
+  }
+  hlCtx.putImageData(beamPixels, 0, 0);
   const headlightGlow = finalizeTexture(hlc, maxAniso, 1, 1, false, true);
 
   // 20. Soft photometric underglow: overlapping light washes, no visible rectangular tube/ring.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Flag, MapPin, Play, Trophy } from 'lucide-react';
+import { loadingProgress, remainingLoadingMs } from '../game/loadingTiming';
 import { computeEffectiveStats, getVehicleTopSpeedKmh, type VehicleConfig, type VehicleSpec } from '../game/vehiclesData';
 import type { RaceEvent, Vec2 } from '../game/worldLayout';
 
@@ -37,32 +38,27 @@ export function RaceLoadingOverlay({
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  // Smooth MC3 loading bar progression (~1.75s) then launches countdown cleanly
+  // Use the shared four-second loading duration before the race countdown.
   useEffect(() => {
     const start = performance.now();
-    const duration = 2000;
     let done = false;
     let rafId = 0;
-    let autoTimer = 0;
 
     const finish = () => {
       if (done) return;
       done = true;
+      cancelAnimationFrame(rafId);
       onCompleteRef.current();
     };
 
     finishRef.current = finish;
     const tick = (now: number) => {
       const elapsed = now - start;
-      // Non-linear ease for realistic asset/grid streaming feel
-      const t = Math.min(1, elapsed / duration);
-      const eased = 1 - Math.pow(1 - t, 2.2);
-      const pct = Math.round(6 + eased * 94);
-      setProgress(pct);
-      if (t < 1) {
+      setProgress(loadingProgress(elapsed, 6));
+      if (remainingLoadingMs(elapsed) > 0) {
         rafId = requestAnimationFrame(tick);
-      } else if (!done) {
-        autoTimer = window.setTimeout(finish, 280);
+      } else {
+        finish();
       }
     };
     rafId = requestAnimationFrame(tick);
@@ -70,7 +66,6 @@ export function RaceLoadingOverlay({
     const onKey = (e: KeyboardEvent) => {
       if ((e.code === 'Enter' || e.code === 'Space') && !done) {
         e.preventDefault();
-        window.clearTimeout(autoTimer);
         finish();
       }
     };
@@ -79,7 +74,6 @@ export function RaceLoadingOverlay({
     return () => {
       done = true;
       cancelAnimationFrame(rafId);
-      window.clearTimeout(autoTimer);
       window.removeEventListener('keydown', onKey);
     };
   }, []);
