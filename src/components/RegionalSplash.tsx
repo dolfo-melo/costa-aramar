@@ -1,14 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  getRegionalArtId, getRegionalDrawSlices, REGIONAL_ATLAS, REGIONAL_SETTLE_MS,
+  getRegionalDrawSlices, REGIONAL_ATLAS, regionalSettleTime,
   REGIONAL_SPLASH_MS, REGIONAL_SPRITES, type RegionalArtId,
 } from '../game/regionalArt';
 
 interface Props {
   active: boolean;
-  city: string;
-  x: number;
-  z: number;
+  regionId: RegionalArtId;
 }
 
 function RegionCanvas({ atlas, id }: { atlas: HTMLImageElement; id: RegionalArtId }) {
@@ -29,11 +27,11 @@ function RegionCanvas({ atlas, id }: { atlas: HTMLImageElement; id: RegionalArtI
 
 /** A region entry is committed only after remaining stable across short
  * boundary crossings. Keep it mounted across menus to avoid repeat banners. */
-export function RegionalSplash({ active, city, x, z }: Props) {
+export function RegionalSplash({ active, regionId }: Props) {
   const [atlas, setAtlas] = useState<HTMLImageElement | null>(null);
   const [shown, setShown] = useState<RegionalArtId | null>(null);
   const lastRegion = useRef<RegionalArtId | null>(null);
-  const candidate = active ? getRegionalArtId(city, x, z) : null;
+  const candidate = active ? regionId : null;
 
   useEffect(() => {
     const image = new Image();
@@ -49,7 +47,7 @@ export function RegionalSplash({ active, city, x, z }: Props) {
     const timer = window.setTimeout(() => {
       lastRegion.current = candidate;
       setShown(candidate);
-    }, REGIONAL_SETTLE_MS);
+    }, regionalSettleTime(candidate));
     return () => window.clearTimeout(timer);
   }, [active, atlas, candidate]);
 
@@ -63,7 +61,11 @@ export function RegionalSplash({ active, city, x, z }: Props) {
     return () => window.clearTimeout(timer);
   }, [active, shown]);
 
-  if (!active || !atlas || !shown) return null;
+  useEffect(() => {
+    if (shown === 'se-200' && candidate !== 'se-200') setShown(null);
+  }, [shown, candidate]);
+
+  if (!active || !atlas || !shown || (shown === 'se-200' && candidate !== 'se-200')) return null;
   return <div className="regional-splash pointer-events-none" aria-live="polite">
     <RegionCanvas key={shown} id={shown} atlas={atlas} />
   </div>;

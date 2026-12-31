@@ -1,4 +1,5 @@
-import { TABLET_GRAPHICS, TabletRenderBudget, isTabletDevice, tabletPixelRatio } from './performanceProfile';
+import { TABLET_GRAPHICS, TabletFramePacer, TabletRenderBudget, isTabletDevice, tabletPixelRatio } from './performanceProfile';
+import { getDrivingRegionAt, type RegionalArtId } from './regionalArt';
 import { PLAYER_HEADLIGHT } from './headlightProjection';
 import * as THREE from 'three';
 
@@ -197,6 +198,7 @@ export interface HudSnapshot {
   isDrifting: boolean;
   isBoosting: boolean;
   currentCity: string;
+  regionId: RegionalArtId;
   surface: string;
   playerX: number;
   playerZ: number;
@@ -642,7 +644,7 @@ export class AramarEngine {
   private isMobileDevice: boolean;
   private isTabletPerformance: boolean;
   private tabletBudget = new TabletRenderBudget();
-  private nextRenderAt = 0;
+  private tabletPacer = new TabletFramePacer();
   private loopRunning = false;
   private pendingGpuSync: WebGLSync | null = null;
   private frameCount = 0;
@@ -2707,7 +2709,7 @@ export class AramarEngine {
   public setPaused(paused: boolean): void {
     if (this.paused !== paused) {
       this.tabletBudget.resetSamples();
-      this.nextRenderAt = 0;
+      this.tabletPacer.reset();
     }
     this.paused = paused;
     if (paused) {
@@ -4566,19 +4568,17 @@ export class AramarEngine {
     if (this.disposed || this.loopRunning) return;
     this.loopRunning = true;
     this.lastTs = performance.now();
-    this.nextRenderAt = 0;
+    this.tabletPacer.reset();
     this.tabletBudget.resetSamples();
 
     const tick = (now: number) => {
       if (this.disposed || !this.loopRunning) return;
       if (this.isTabletPerformance) {
-        const interval = 1000 / (this.paused ? TABLET_GRAPHICS.pausedFps : TABLET_GRAPHICS.targetFps);
-        // Pacing against RAF timestamps works on 60/90/120 Hz screens.
-        if (now + 1.5 < this.nextRenderAt) {
+        const targetFps = this.paused ? TABLET_GRAPHICS.pausedFps : TABLET_GRAPHICS.targetFps;
+        if (!this.tabletPacer.shouldRender(now, targetFps)) {
           this.frameId = requestAnimationFrame(tick);
           return;
         }
-        this.nextRenderAt = now + interval;
       }
 
       const elapsed = now - this.lastTs;
@@ -7778,41 +7778,8 @@ export class AramarEngine {
     const gMax = gear > 0 ? gearSpeeds[gear] : 40;
     const rpmNorm = THREE.MathUtils.clamp((speedKmh - gMin) / Math.max(15, gMax - gMin), 0.14, 1.0);
 
-    // Nearest city name
-    let currentCity = 'Costa de Aramar';
-    let bestDist = Infinity;
-    for (const c of CITIES) {
-      const d = Math.hypot(this.px - c.center.x, this.pz - c.center.z);
-      if (d < bestDist) {
-        bestDist = d;
-        if (d < c.radius + 140) currentCity = c.name;
-      }
-    }
-    if (isInsideAutodromoComplex(this.px, this.pz)) {
-      currentCity = 'Autódromo Costa de Aramar';
-    } else if (
-      (this.pz > 915 && this.px > -280 && this.px < 660) ||
-      (this.px > 590 && this.px < 900 && this.pz > 450 && this.pz < 985) ||
-      (this.px > 730 && this.px < 990 && this.pz >= 220 && this.pz <= 465)
-    ) {
-      currentCity = 'Orla de Aramar';
-    } else if (this.px > -380 && this.px < 610 && this.pz >= 655 && this.pz <= 920) {
-      currentCity = 'Aramar';
-    } else if (bestDist >= 520) {
-      if (this.px < -1280 || (this.pz < -860 && this.px < -520)) {
-        currentCity = 'Zona Rural · Morro da Serra';
-      } else if (this.pz < -860 && this.px >= -520 && this.px < 420) {
-        currentCity = 'Zona Rural · Sertão Norte';
-      } else if (this.pz < -740 && this.px >= 420) {
-        currentCity = 'Zona Rural · Delta & Barra';
-      } else if (this.pz > 700 && this.px > -1060 && this.px < -380) {
-        currentCity = 'Zona Rural · Várzea Sul';
-      } else if (Math.abs(this.pz + 180) < 170 && this.px > -480 && this.px < 580) {
-        currentCity = 'Zona Rural · Vale Central';
-      } else {
-        currentCity = 'Rodovia Circular SE-100';
-      }
-    }
+    // The same geographic rule drives the location text and region splash.
+    const drivingRegion = getDrivingRegionAt(this.px, this.pz);
 
     const garageL = LANDMARKS.find((l) => l.kind === 'garage')!;
     const dealershipL = LANDMARKS.find((l) => l.kind === 'dealership')!;
@@ -8011,7 +7978,8 @@ export class AramarEngine {
       playerHealth: Math.round(this.playerHp),
       isDrifting: this.isDrifting,
       isBoosting: this.isBoosting,
-      currentCity,
+      currentCity: drivingRegion.label,
+      regionId: drivingRegion.id,
       surface: surfaceLabels[getSurfaceAt(this.px, this.pz)] ?? 'Asfalto',
       playerX: this.px,
       playerZ: this.pz,

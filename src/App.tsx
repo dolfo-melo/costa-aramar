@@ -444,6 +444,7 @@ export default function App() {
     isDrifting: false,
     isBoosting: false,
     currentCity: 'Aramar',
+    regionId: 'aramar',
     surface: 'Asfalto',
     playerX: DEFAULT_SPAWN.x,
     playerZ: DEFAULT_SPAWN.z,
@@ -1505,9 +1506,7 @@ export default function App() {
 
       <RegionalSplash
         active={engineReady && overlay === 'none' && !loadingRace && !screenLoading && !hud.race?.introActive && !hud.takedownActive && !hud.crashActive}
-        city={hud.currentCity}
-        x={hud.playerX}
-        z={hud.playerZ}
+        regionId={hud.regionId}
       />
 
       {/* TITLE SCREEN OVERLAY (open 3D golden-hour Orla scene remains visible!) */}

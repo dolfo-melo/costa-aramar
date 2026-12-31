@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TABLET_GRAPHICS, TabletRenderBudget, isTabletDevice, tabletPixelRatio } from '../src/game/performanceProfile';
+import { TABLET_GRAPHICS, TabletFramePacer, TabletRenderBudget, isTabletDevice, tabletPixelRatio } from '../src/game/performanceProfile';
 import { StandbyLifecycle } from '../src/game/standbyLifecycle';
 import { headlightProjectionAlpha, PLAYER_HEADLIGHT } from '../src/game/headlightProjection';
 
@@ -15,21 +15,50 @@ test('tablet resolution respects pixel budget independently of DOM resolution', 
     const ratio = tabletPixelRatio(w,h,2);
     assert(ratio <= TABLET_GRAPHICS.maxPixelRatio);
     assert(w*h*ratio*ratio <= TABLET_GRAPHICS.pixelBudget + 1);
-    assert(tabletPixelRatio(w,h,2,.65) < ratio);
+    assert(tabletPixelRatio(w,h,2,TABLET_GRAPHICS.minRenderScale) < ratio);
   }
 });
 test('adaptive renderer decreases resolution under load; recovers slowly', () => {
   const budget = new TabletRenderBudget();
   for (let i=0; i<45; i++) budget.sample(50);
-  assert.equal(budget.scale,.9);
+  assert.equal(budget.scale,.95);
   for (let i=0; i<1000; i++) budget.sample(50);
-  assert.equal(budget.scale,.65);
+  assert.equal(budget.scale,TABLET_GRAPHICS.minRenderScale);
   for (let i=0; i<500; i++) budget.sample(1000/30);
-  assert(budget.scale>.65 && budget.scale<1);
+  assert(budget.scale>TABLET_GRAPHICS.minRenderScale && budget.scale<1);
   const scale=budget.scale;
   budget.sample(62000);
   assert.equal(budget.scale,scale);
 });
+test('A9+ landscape keeps native CSS pixel density even at the adaptive quality floor', () => {
+  for (const [w,h] of [[960,600],[980,600],[600,960]]) {
+    const high = tabletPixelRatio(w,h,2);
+    const low = tabletPixelRatio(w,h,2,0);
+    assert(high >= 1.2);
+    assert(low >= 1);
+    assert.equal(low, tabletPixelRatio(w,h,2,TABLET_GRAPHICS.minRenderScale));
+    assert(w*h*high*high <= TABLET_GRAPHICS.pixelBudget + 1);
+  }
+});
+
+test('tablet pacing maintains 30 FPS at 60/90/120 Hz with timing jitter, no catch-up burst', () => {
+  for (const refresh of [60,90,120]) {
+    const pacer = new TabletFramePacer();
+    let renders = 0;
+    for(let i=0;i<refresh*10;i++) {
+      const now = i*1000/refresh + Math.sin(i*2.1)*1.8;
+      if(pacer.shouldRender(now, 30)) renders++;
+    }
+    assert(Math.abs(renders-300) <= 1, `${refresh} Hz: ${renders} frames`);
+    assert(pacer.shouldRender(20_000,30));
+    assert(!pacer.shouldRender(20_001,30));
+    assert(pacer.shouldRender(20_002,8));
+    assert(!pacer.shouldRender(20_010,8));
+    pacer.reset();
+    assert(pacer.shouldRender(20_012,30));
+  }
+});
+
 test('visibility and native lifecycle release once and request one cold restart', () => {
   const calls:string[]=[];
   const lifecycle = new StandbyLifecycle(()=>calls.push('standby'),()=>calls.push('restart'));
@@ -256,8 +285,8 @@ test('new game confirmation renders save data and independent cancel/confirm but
 
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { REGIONAL_ATLAS, REGIONAL_SPRITES, getRegionalDrawSlices, getRegionalArtId, REGIONAL_SPLASH_MS, REGIONAL_SETTLE_MS, type RegionalArtId } from '../src/game/regionalArt';
-import { CITIES, ROAD_NETWORK, getZoneAt, getSurfaceAt } from '../src/game/worldLayout';
+import { REGIONAL_ATLAS, REGIONAL_SPRITES, getRegionalDrawSlices, getDrivingRegionAt, regionalSettleTime, CIRCULAR_SETTLE_MS, REGIONAL_SPLASH_MS, REGIONAL_SETTLE_MS, type RegionalArtId } from '../src/game/regionalArt';
+import { CITIES, ROAD_NETWORK, getOccupiedRoadId, getUrbanDistrictAt } from '../src/game/worldLayout';
 
 test('all seven regional splashes use the exact transparent original image and bounded pixel slices', () => {
   const atlas = readFileSync(new URL('../public/assets/regions/regional-graffiti.png', import.meta.url));
@@ -280,17 +309,43 @@ test('all seven regional splashes use the exact transparent original image and b
   }
 });
 
-test('regional identity resolves each city, coastline, rural area, mountain and circular highway', () => {
-  for (const city of CITIES) {
-    assert.equal(getRegionalArtId(city.name, city.center.x, city.center.z), city.id);
-  }
-  assert.equal(getRegionalArtId('Orla de Aramar', 800, 380), 'aramar');
-  assert.equal(getRegionalArtId('Zona Rural · Morro da Serra', -1550, -350), 'serra');
-  assert.equal(getRegionalArtId('Zona Rural · Sertão Norte', 0, -1050), 'rural');
+test('regional identity resolves each city, coast, rural area, Morro Jerônimo and the circular highway', () => {
+  for (const city of CITIES) assert.equal(getDrivingRegionAt(city.center.x, city.center.z).id, city.id);
+  assert.equal(getDrivingRegionAt(800,380).id,'aramar');
+  assert.deepEqual(getDrivingRegionAt(-1550,-350), {id:'serra', label:'Morro Jerônimo'});
+  assert.deepEqual(getDrivingRegionAt(0,-1050), {id:'rural', label:'Zona Rural · Sertão Norte'});
   const loop = ROAD_NETWORK.find(road => road.id === 'rodovia-circular')!;
-  const point = loop.smoothPoints.find(p => !getZoneAt(p.x, p.z) && getSurfaceAt(p.x, p.z) === 'highway');
-  assert(point);
-  assert.equal(getRegionalArtId('Rodovia Circular SE-100', point.x, point.z), 'se-200');
+  const clearPoints = loop.smoothPoints.filter(p => getOccupiedRoadId(p.x,p.z) === loop.id);
+  assert(clearPoints.length > 150);
+  const urban = clearPoints.filter(p => getUrbanDistrictAt(p.x,p.z)?.cityId === 'aramar');
+  assert(urban.length > 10);
+  for (const p of urban) assert.equal(getDrivingRegionAt(p.x,p.z).id,'aramar',JSON.stringify(p));
+  assert.equal(getDrivingRegionAt(130,915).id,'aramar');
+  assert.equal(getDrivingRegionAt(645,545).id,'aramar');
+  const highway = clearPoints.filter(p => getDrivingRegionAt(p.x,p.z).id === 'se-200');
+  assert(highway.length > 80);
+  for (const p of highway) assert.equal(getDrivingRegionAt(p.x,p.z).label,'Rodovia Circular SE-100');
+});
+
+test('circular banner is never selected for connecting roads or countryside outside the actual road ribbon', () => {
+  for (const road of ROAD_NETWORK.filter(r => r.id !== 'rodovia-circular')) {
+    for (const p of road.smoothPoints) {
+      if (getOccupiedRoadId(p.x,p.z) !== 'rodovia-circular') {
+        assert.notEqual(getDrivingRegionAt(p.x,p.z).id,'se-200',road.id);
+      }
+    }
+  }
+  for (const [x,z] of [[-295,152],[120,-30],[705,50],[-475,-315],[-1100,400],[0,0],[-250,-100],[360,-950]]) {
+    assert.notEqual(getDrivingRegionAt(x,z).id,'se-200');
+    assert(!getDrivingRegionAt(x,z).label.includes('Circular'));
+  }
+  // Scan countryside and city boundaries, including shoulders: no geographic fallback to Circular.
+  for(let x=-1600;x<=1400;x+=25) for(let z=-1100;z<=1000;z+=25) {
+    if(getDrivingRegionAt(x,z).id==='se-200') assert.equal(getOccupiedRoadId(x,z),'rodovia-circular');
+  }
+  assert.equal(regionalSettleTime('se-200'),CIRCULAR_SETTLE_MS);
+  assert(CIRCULAR_SETTLE_MS > REGIONAL_SETTLE_MS);
+  assert.equal(regionalSettleTime('aramar'),REGIONAL_SETTLE_MS);
 });
 
 test('regional splash displays for two seconds with short boundary stabilization and no physical signage', () => {
