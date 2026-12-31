@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { loadingProgress, remainingLoadingMs } from '../game/loadingTiming';
 
 interface ScreenLoadingOverlayProps {
   title: string;
   subtitle: string;
   tip?: string;
-  durationMs?: number;
   onComplete: () => void;
 }
 
@@ -12,7 +12,6 @@ export function ScreenLoadingOverlay({
   title,
   subtitle,
   tip = 'Dica: use o botão de pausa para ajustar o jogo ou reiniciar uma corrida.',
-  durationMs = 2000,
   onComplete,
 }: ScreenLoadingOverlayProps) {
   const [progress, setProgress] = useState(12);
@@ -25,10 +24,9 @@ export function ScreenLoadingOverlay({
     let rafId = 0;
 
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 2);
-      setProgress(Math.round(12 + eased * 88));
-      if (t < 1) {
+      const elapsed = now - start;
+      setProgress(loadingProgress(elapsed, 12));
+      if (remainingLoadingMs(elapsed) > 0) {
         rafId = requestAnimationFrame(tick);
       } else if (!done) {
         done = true;
@@ -38,7 +36,7 @@ export function ScreenLoadingOverlay({
     rafId = requestAnimationFrame(tick);
 
     return () => cancelAnimationFrame(rafId);
-  }, [durationMs]);
+  }, []);
 
   return (
     <div className="screen-loading fixed inset-0 z-40 flex items-center justify-center bg-[#060912] p-5 pt-safe pb-safe text-white">

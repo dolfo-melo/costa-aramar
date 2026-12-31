@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react';
+import { remainingLoadingMs } from '../game/loadingTiming';
 
 interface SplashScreenProps {
   ready: boolean;
   onComplete: () => void;
 }
 
-/** Keep the brand visible until the engine is ready; no simulated asset percentage. */
+/** Show for at least four seconds, and never reveal an unready engine. */
 export function SplashScreen({ ready, onComplete }: SplashScreenProps) {
+  const startedAt = useRef(performance.now());
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => onCompleteRef.current(), 1050);
+    const timer = window.setTimeout(() => onCompleteRef.current(), remainingLoadingMs(performance.now() - startedAt.current));
     return () => window.clearTimeout(timer);
   }, [ready]);
 

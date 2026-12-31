@@ -216,3 +216,39 @@ test('all intro chapters retain skip, next, and independently bounded cinematic 
     assert(markup.includes('Pular Intro'));
   }
 });
+
+import { LOADING_DURATION_MS, loadingProgress, remainingLoadingMs } from '../src/game/loadingTiming';
+import { NewGameConfirmation } from '../src/components/NewGameConfirmation';
+
+test('loading screens share a four-second duration and never round up to 100% prematurely', () => {
+  assert.equal(LOADING_DURATION_MS, 4000);
+  for (const initial of [0, 6, 12]) {
+    assert.equal(loadingProgress(0, initial), initial);
+    for (let t = 1; t < 4000; t += 17) {
+      assert(loadingProgress(t, initial) >= loadingProgress(t - 1, initial));
+      assert(loadingProgress(t, initial) < 100);
+    }
+    assert.equal(loadingProgress(3999, initial), 99);
+    assert.equal(loadingProgress(4000, initial), 100);
+    assert.equal(loadingProgress(6000, initial), 100);
+  }
+  assert.equal(remainingLoadingMs(0), 4000);
+  assert.equal(remainingLoadingMs(1500), 2500);
+  assert.equal(remainingLoadingMs(4000), 0);
+  assert.equal(remainingLoadingMs(7000), 0);
+});
+
+test('new game confirmation renders save data and independent cancel/confirm buttons', () => {
+  const html = renderToStaticMarkup(createElement(NewGameConfirmation, {
+    credits: 8200, vehicleCount: 2, winCount: 1, onCancel() {}, onConfirm() {},
+  }));
+  assert(html.includes('role="alertdialog"'));
+  assert(html.includes('aria-modal="true"'));
+  assert(html.includes('Iniciar novo jogo?'));
+  assert(html.includes('R$ 8.200'));
+  assert(html.includes('Veículos'));
+  assert(html.includes('Vitórias'));
+  assert(html.includes('Cancelar'));
+  assert(html.includes('Reiniciar save'));
+  assert(!html.includes('title-overlay'));
+});

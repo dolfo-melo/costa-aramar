@@ -48,6 +48,7 @@ import { RacerChallengeModal } from './components/RacerChallengeModal';
 import { RadioModal } from './components/RadioModal';
 import { RallyPaceNoteHud } from './components/RallyPaceNoteHud';
 import { ScreenLoadingOverlay } from './components/ScreenLoadingOverlay';
+import { NewGameConfirmation } from './components/NewGameConfirmation';
 import { SplashScreen } from './components/SplashScreen';
 import { StarterSelectOverlay } from './components/StarterSelectOverlay';
 import { TouchControls, type TouchActionKey } from './components/TouchControls';
@@ -419,7 +420,6 @@ export default function App() {
     title: string;
     subtitle: string;
     tip: string;
-    durationMs: number;
     targetOverlay: UIOverlay;
     targetMode: 'title' | 'freeroam' | 'garage';
     previewActive?: boolean;
@@ -429,7 +429,6 @@ export default function App() {
     title: 'Mancos e Furiosos',
     subtitle: 'Costa de Aramar',
     tip: `Carregando 4 cidades, pista do aeroporto e ${VEHICLES.length} veículos nacionais.`,
-    durationMs: 820,
     startup: true,
     targetOverlay: 'title',
     targetMode: 'title',
@@ -1075,7 +1074,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (loadingRace || screenLoading) return;
+      if (loadingRace || screenLoading || confirmNewGame) return;
       if (overlay === 'cutscene' || overlay === 'starter') return;
       if (overlay === 'venue-cutscene') {
         if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
@@ -1165,6 +1164,7 @@ export default function App() {
     overlay,
     loadingRace,
     screenLoading,
+    confirmNewGame,
     raceResult,
     hud.nearGarage,
     hud.nearDealership,
@@ -1275,7 +1275,6 @@ export default function App() {
       title: 'Oficina São Jerônimo · Costa de Aramar',
       subtitle: `${spec.brandName} ${spec.name}`,
       tip: 'Use Esc ou P para pausar, C para câmera e M para abrir o mapa de eventos.',
-      durationMs: 2000,
       targetOverlay: 'venue-cutscene',
       targetMode: 'freeroam',
       exitVenueKind: 'garage',
@@ -1291,7 +1290,6 @@ export default function App() {
       title: 'Modo Livre · Costa de Aramar',
       subtitle: `${activeSpec.brandName} ${activeSpec.name}`,
       tip: 'Use Esc ou P para pausar, C para câmera e M para abrir o mapa de eventos.',
-      durationMs: 560,
       targetOverlay: 'none',
       targetMode: 'freeroam',
     });
@@ -1327,7 +1325,6 @@ export default function App() {
       title: 'Mancos e Furiosos',
       subtitle: 'Menu Principal',
       tip: 'Seu saldo, veículos e vitórias ficam salvos automaticamente.',
-      durationMs: 520,
       targetOverlay: 'title',
       targetMode: 'title',
     });
@@ -1507,9 +1504,9 @@ export default function App() {
 
       {/* TITLE SCREEN OVERLAY (open 3D golden-hour Orla scene remains visible!) */}
       {overlay === 'title' && (
-        <div className="title-overlay pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 pt-safe pb-safe sm:p-6 md:p-10">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 max-w-xl">
+        <div inert={confirmNewGame} className="title-overlay pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-4 pt-safe pb-safe sm:p-6 md:p-10">
+          <div className="title-header flex items-start justify-between gap-3">
+            <div className="title-brand min-w-0 max-w-xl">
               <div className="text-[11px] font-semibold tracking-[0.2em] text-amber-300 uppercase sm:text-xs">
                 Costa de Aramar
               </div>
@@ -1520,7 +1517,7 @@ export default function App() {
                 Quatro cidades ligadas pela rodovia circular, {VEHICLES.length} veículos nacionais inspirados nos clássicos dos anos 90 e 2000, oficina modular e perseguições.
               </p>
             </div>
-            <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+            <div className="title-toolbar pointer-events-auto flex shrink-0 items-center gap-2">
               <button
                 onClick={openRadio}
                 title="Rádio"
@@ -1552,8 +1549,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="pointer-events-auto flex flex-col items-stretch justify-between gap-2.5 sm:gap-4 md:flex-row md:items-end">
-            <div className="space-y-2">
+          <div className="title-footer pointer-events-auto flex flex-col items-stretch justify-between gap-2.5 sm:gap-4 md:flex-row md:items-end">
+            <div className="title-actions space-y-2">
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <button
                   onClick={openFreeroam}
@@ -1624,12 +1621,12 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="hidden text-[11px] text-slate-300 drop-shadow sm:block">
+              <div className="title-keyboard-hint hidden text-[11px] text-slate-300 drop-shadow sm:block">
                 WASD Dirigir · Espaço Drift · Shift Nitro · C Câmera · V Olhar atrás · R Reset · Esc Pausa
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-lg border border-white/15 bg-[#0a0d12]/82 px-3.5 py-2 sm:block sm:px-4 sm:py-2.5 sm:text-right">
+            <div className="title-save-summary flex items-center justify-between rounded-lg border border-white/15 bg-[#0a0d12]/82 px-3.5 py-2 sm:block sm:px-4 sm:py-2.5 sm:text-right">
               {save.hasStarted ? (
                 <>
                   <div className="text-[11px] text-slate-400">
@@ -1653,38 +1650,16 @@ export default function App() {
             </div>
           </div>
 
-          {/* Confirm New Game Wipe Dialog */}
-          {confirmNewGame && (
-            <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/75 p-4">
-              <div className="w-full max-w-sm rounded-xl border border-amber-500/40 bg-[#090d16] p-5 shadow-2xl">
-                <div className="text-[11px] font-semibold text-amber-400">Reiniciar Progresso</div>
-                <h3 className="font-display mt-1 text-xl font-bold italic text-white">
-                  Iniciar Novo Jogo?
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                  Isso vai apagar seu save atual da sessão local (R$ {save.credits.toLocaleString('pt-BR')},{' '}
-                  {save.ownedIds.length} {save.ownedIds.length === 1 ? 'veículo' : 'veículos'} e{' '}
-                  {save.wonEvents.length} {save.wonEvents.length === 1 ? 'vitória' : 'vitórias'}) e iniciar a
-                  introdução.
-                </p>
-                <div className="mt-5 flex gap-2">
-                  <button
-                    onClick={() => setConfirmNewGame(false)}
-                    className="min-h-[42px] flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    onClick={beginNewGameFlow}
-                    className="min-h-[42px] flex-1 rounded-lg bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-                  >
-                    Reiniciar Save
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
+      )}
+      {overlay === 'title' && confirmNewGame && (
+        <NewGameConfirmation
+          credits={save.credits}
+          vehicleCount={save.ownedIds.length}
+          winCount={save.wonEvents.length}
+          onCancel={() => setConfirmNewGame(false)}
+          onConfirm={beginNewGameFlow}
+        />
       )}
 
       {/* INTRODUCTORY CUTSCENE */}
@@ -3128,7 +3103,6 @@ export default function App() {
           title={screenLoading.title}
           subtitle={screenLoading.subtitle}
           tip={screenLoading.tip}
-          durationMs={screenLoading.durationMs}
           onComplete={handleCompleteScreenLoading}
         />
       )}
