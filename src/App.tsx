@@ -376,6 +376,8 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [showMobileStandings, setShowMobileStandings] = useState(false);
   const [showPhoneMenu, setShowPhoneMenu] = useState(false);
+  const [phoneMenuTab, setPhoneMenuTab] = useState<'drive' | 'world' | 'audio'>('drive');
+  useEffect(() => { if (overlay !== 'none') setShowPhoneMenu(false); }, [overlay]);
   const [touchActive, setTouchActive] = useState<Record<TouchControlKey, boolean>>(EMPTY_TOUCH);
   const [device, setDevice] = useState<DeviceLayout>(() => getDeviceLayout());
   const [experimentalVehicleModels, setExperimentalVehicleModels] = useState(false);
@@ -2202,11 +2204,21 @@ export default function App() {
                   </div>
 
                   {showPhoneMenu && (
-                    <div className="flex flex-wrap justify-end gap-1 rounded-lg border border-white/15 bg-[#0a0d12]/94 p-1 shadow-xl">
+                    <div className="w-[192px] rounded-lg border border-white/15 bg-[#0a0d12]/94 p-1 shadow-xl">
+                      <div className="flex gap-1 border-b border-white/10 pb-1">
+                        {([{id:'drive',label:'Jogo'},{id:'world',label:'Clima'},{id:'audio',label:'Som'}] as const).map(item => (
+                          <button key={item.id} aria-pressed={phoneMenuTab === item.id} onClick={() => setPhoneMenuTab(item.id)}
+                            className={`min-h-[32px] flex-1 rounded px-1 text-[10px] font-bold ${phoneMenuTab === item.id ? 'bg-amber-500 text-slate-950' : 'text-slate-300'}`}>
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex justify-end gap-1 pt-1">
+                      {phoneMenuTab === 'drive' && <>
                       <button
                         onClick={() => engineRef.current?.triggerPoliceChase()}
                         title="Polícia"
-                        className={`flex h-7 w-7 items-center justify-center rounded border cursor-pointer ${
+                        className={`flex h-9 w-10 items-center justify-center rounded border cursor-pointer ${
                           hud.police.active
                             ? 'border-red-500 bg-red-600/30 text-red-200'
                             : 'border-white/12 bg-white/5 text-red-400'
@@ -2217,47 +2229,53 @@ export default function App() {
                       <button
                         onClick={() => setTouchOverride((curr) => !(curr ?? autoShowTouch))}
                         title="Comandos de toque"
-                        className={`flex h-7 w-7 items-center justify-center rounded border cursor-pointer ${
+                        className={`flex h-9 w-10 items-center justify-center rounded border cursor-pointer ${
                           showTouchHud ? 'border-amber-400/60 bg-amber-500/20 text-amber-300' : 'border-white/12 bg-white/5 text-slate-300'
                         }`}
                       >
                         <Gamepad2 className="h-3.5 w-3.5" />
                       </button>
                       <button
+                        onClick={() => engineRef.current?.honk()}
+                        title="Buzinar"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-amber-300 cursor-pointer"
+                      >
+                        <Megaphone className="h-3.5 w-3.5" />
+                      </button>
+                      </>}
+                      {phoneMenuTab === 'world' && <>
+                      <button
                         onClick={cycleTimeOfDay}
                         title="Horário"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         {timeOfDay === 'sunset' ? <Sunset className="h-3.5 w-3.5 text-amber-400" /> : timeOfDay === 'day' ? <Sun className="h-3.5 w-3.5 text-yellow-300" /> : <Moon className="h-3.5 w-3.5 text-sky-300" />}
                       </button>
                       <button
                         onClick={cycleFogLevel}
                         title="Neblina"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         <CloudFog className={`h-3.5 w-3.5 ${fogLevel === 'dense' ? 'text-amber-300' : fogLevel === 'light' ? 'text-slate-400' : 'text-sky-300'}`} />
                       </button>
-                      <button
-                        onClick={() => engineRef.current?.honk()}
-                        title="Buzinar"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-amber-300 cursor-pointer"
-                      >
-                        <Megaphone className="h-3.5 w-3.5" />
-                      </button>
+                      </>}
+                      {phoneMenuTab === 'audio' && <>
                       <button
                         onClick={openRadio}
                         title="Rádio"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         <RadioIcon className={`h-3.5 w-3.5 ${radioState?.isPlaying && !radioState?.globalMuted ? 'text-amber-400' : 'text-slate-400'}`} />
                       </button>
                       <button
                         onClick={toggleAudio}
                         title="Som"
-                        className="flex h-7 w-7 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
+                        className="flex h-9 w-10 items-center justify-center rounded border border-white/12 bg-white/5 text-slate-200 cursor-pointer"
                       >
                         {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-slate-400" />}
                       </button>
+                      </>}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -2367,7 +2385,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className="pointer-events-auto">
+              <div className={`pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
                 <Minimap
                   playerX={hud.playerX}
                   playerZ={hud.playerZ}
@@ -2918,26 +2936,31 @@ export default function App() {
             });
             showToast('Foto panorâmica capturada no gráfico do jogo!');
           }}
-          onCaptureAll={() => {
+          onCaptureAll={async (onProgress, signal) => {
             const eng = engineRef.current;
             if (!eng) return;
-            const next: Record<string, string> = { ...capturedPhotos };
-            let captured = 0;
-            PHOTO_SPOTS.forEach((spot) => {
+            const results: Record<string, string> = {};
+            for (let i = 0; i < PHOTO_SPOTS.length; i++) {
+              // Give the WebView a frame to display progress and process input between renders.
+              await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+              if (signal.aborted || engineRef.current !== eng) break;
+              const spot = PHOTO_SPOTS[i];
               const url = eng.capturePhotoSpot(spot.id);
-              if (url) {
-                next[spot.id] = url;
-                captured++;
+              if (url) results[spot.id] = url;
+              onProgress(i + 1);
+            }
+            const captured = Object.keys(results).length;
+            if (captured > 0 && engineRef.current === eng) {
+              setCapturedPhotos(prev => {
+                const next = { ...prev, ...results };
+                savePhotos(next);
+                eng.setCollectedPhotos(Object.keys(next));
+                return next;
+              });
+              if (!signal.aborted) {
+                eng.playUiSfx();
+                showToast(`${captured} fotos panorâmicas capturadas!`);
               }
-            });
-            if (captured > 0) {
-              eng.playUiSfx();
-              setPhotoFlash(true);
-              window.setTimeout(() => setPhotoFlash(false), 240);
-              setCapturedPhotos(next);
-              savePhotos(next);
-              eng.setCollectedPhotos(Object.keys(next));
-              showToast(`${captured} fotos panorâmicas reais capturadas!`);
             }
           }}
           onSetWaypoint={(spot: PhotoSpot) => {

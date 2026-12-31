@@ -60,16 +60,16 @@ const MAP_LAYERS_KEY = 'mancos-e-furiosos-map-layers-v1';
 
 const DEFAULT_LAYERS: Record<MapLayerKey, boolean> = {
   races: true,
-  racers: true,
+  racers: false,
   garages: true,
   dealerships: true,
   gas: true,
-  photos: true,
-  ramps: true,
-  billboards: true,
-  radars: true,
-  breakers: true,
-  collectibles: true,
+  photos: false,
+  ramps: false,
+  billboards: false,
+  radars: false,
+  breakers: false,
+  collectibles: false,
 };
 
 const LAYER_META: Array<{ key: MapLayerKey; label: string; dot: string }> = [
@@ -150,6 +150,7 @@ export function MapModal({
   wonEvents,
   defeatedRacers,
 }: MapModalProps) {
+  const [tab, setTab] = useState<'map' | 'events' | 'filters'>('map');
   const [filter, setFilter] = useState<EventFilter>('all');
   const [viewMode, setViewMode] = useState<'game' | 'ref'>('game');
   const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
@@ -189,6 +190,11 @@ export function MapModal({
     } catch {
       // Ignore storage errors
     }
+  };
+  const showEssentialLayers = () => {
+    const next = { ...DEFAULT_LAYERS };
+    setLayers(next);
+    try { window.localStorage.setItem(MAP_LAYERS_KEY, JSON.stringify(next)); } catch {}
   };
   const mapCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
@@ -356,9 +362,10 @@ export function MapModal({
 
   const clampPan = (px: number, py: number, z: number) => {
     const vp = mapViewportRef.current;
-    if (!vp || z <= 1.001) return { x: 0, y: 0 };
-    const maxX = ((z - 1) * vp.clientWidth) * 0.5;
-    const maxY = ((z - 1) * vp.clientHeight) * 0.5;
+    const inner = mapInnerRef.current;
+    if (!vp || !inner || z <= 1.001) return { x: 0, y: 0 };
+    const maxX = Math.max(0, (inner.clientWidth * z - vp.clientWidth) * 0.5);
+    const maxY = Math.max(0, (inner.clientHeight * z - vp.clientHeight) * 0.5);
     return {
       x: Math.max(-maxX, Math.min(maxX, px)),
       y: Math.max(-maxY, Math.min(maxY, py)),
@@ -415,6 +422,7 @@ export function MapModal({
       );
       pinchRef.current = { active: true, startDist: Math.max(10, dist), startZoom: zoom };
       dragRef.current.active = false;
+      dragRef.current.moved = true;
     } else if (e.touches.length === 1 && zoom > 1.01) {
       dragRef.current = {
         active: true,
@@ -493,31 +501,30 @@ export function MapModal({
   };
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/80 p-2.5 sm:p-4">
-      <div className="custom-scroll grid max-h-[94dvh] w-full max-w-6xl grid-cols-1 gap-3 overflow-y-auto rounded-xl border border-white/15 bg-[#0a0d12] p-3 shadow-2xl sm:p-4 lg:grid-cols-[1fr_340px] lg:gap-4 lg:overflow-y-auto">
-        {/* Mobile header bar above map */}
-        <div className="flex items-center justify-between lg:hidden">
-          <div>
-            <h2 className="font-display text-base font-bold text-white">Costa de Aramar</h2>
-            <p className="text-[11px] text-slate-400">
-              {RACE_EVENTS.length} eventos · {wonEvents.length} vencidos
-            </p>
+    <div className="map-modal-overlay fixed inset-0 z-30 flex items-center justify-center bg-black/80">
+      <div className="map-modal-panel flex h-full w-full max-w-6xl min-h-0 flex-col gap-2 overflow-hidden rounded-xl border border-white/15 bg-[#0a0d12] p-2 shadow-2xl sm:p-3">
+        <header className="flex shrink-0 items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="font-display truncate text-base font-bold text-white">Costa de Aramar</h2>
+            <p className="hidden text-[11px] text-slate-400 sm:block">{wonEvents.length}/{RACE_EVENTS.length} eventos vencidos</p>
           </div>
-          <button
-            onClick={onClose}
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/15 text-slate-200 hover:border-white/30 cursor-pointer"
-            aria-label="Fechar mapa"
-          >
+          <nav aria-label="Seções do mapa" className="flex min-w-0 items-center gap-1">
+            {([{ id: 'map', label: 'Mapa' }, { id: 'events', label: 'Eventos' }, { id: 'filters', label: 'Filtros' }] as const).map(item => (
+              <button key={item.id} type="button" aria-pressed={tab === item.id} onClick={() => setTab(item.id)}
+                className={`min-h-[40px] rounded-lg px-3 text-xs font-bold whitespace-nowrap ${tab === item.id ? 'bg-amber-500 text-slate-950' : 'bg-white/6 text-slate-300'}`}>
+                {item.label}
+              </button>
+            ))}
+          </nav>
+          <button onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white" aria-label="Fechar mapa">
             <X className="h-5 w-5" />
           </button>
-        </div>
-
-        {/* Left Map View: Live 1:1 Game Map OR Original Reference Art */}
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 px-1">
+        </header>
+        <div className={`${tab === 'map' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-1.5`}>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 px-1">
             <div className="flex items-center gap-1.5">
               <button
-                onClick={() => setViewMode('game')}
+                onClick={() => { setViewMode('game'); resetZoom(); }}
                 className={`rounded px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                   viewMode === 'game'
                     ? 'bg-amber-500 text-slate-950'
@@ -527,7 +534,7 @@ export function MapModal({
                 Mapa do Jogo 1:1
               </button>
               <button
-                onClick={() => setViewMode('ref')}
+                onClick={() => { setViewMode('ref'); resetZoom(); }}
                 className={`rounded px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
                   viewMode === 'ref'
                     ? 'bg-amber-500 text-slate-950'
@@ -546,26 +553,12 @@ export function MapModal({
                 </button>
               )}
             </div>
-            <div className="hidden sm:flex items-center gap-2.5 text-[10px] text-slate-300">
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-xs bg-[#9f873c]" /> Residencial
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-xs bg-[#386299]" /> Negócios
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-xs bg-[#9a5430]" /> Histórico
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-xs bg-[#6e4a8c]" /> Industrial
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-xs bg-[#a87449]" /> Terra
-              </span>
-            </div>
+            {waypoint && (
+              <button onClick={() => onSetWaypoint(null)} className="shrink-0 rounded border border-sky-400/40 px-2 py-1 text-[11px] text-sky-300">Limpar GPS</button>
+            )}
           </div>
 
-          <div className="relative flex items-center justify-center rounded-lg border border-white/10 bg-[#0e2638] p-1">
+          <div className="map-fit-frame relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-[#0b1722]">
             {/* Floating Zoom Controls */}
             <div className="absolute right-2.5 top-2.5 z-30 flex items-center gap-1 rounded-lg border border-white/20 bg-[#0a0d12]/88 p-1 shadow-xl backdrop-blur-sm">
               <button
@@ -628,15 +621,15 @@ export function MapModal({
               onTouchStart={handleTouchStart}
               onTouchMove={handleTouchMove}
               onTouchEnd={handleTouchEnd}
+              onTouchCancel={handleTouchEnd}
               onClick={handleMapClick}
               title="Role para dar zoom · Arraste para mover · Clique para traçar rota GPS"
-              className={`relative w-full overflow-hidden rounded select-none ${
-                zoom > 1.01 ? 'cursor-grab active:cursor-grabbing touch-none' : 'cursor-crosshair'
-              } ${viewMode === 'game' ? 'aspect-[330/226]' : 'aspect-[16/9]'}`}
+              className={`map-fit-viewport relative flex h-full w-full items-center justify-center overflow-hidden rounded select-none touch-none ${zoom > 1.01 ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'}`}
+              style={{ '--map-ratio': viewMode === 'game' ? 330/226 : 16/9 } as React.CSSProperties}
             >
               <div
                 ref={mapInnerRef}
-                className="relative h-full w-full origin-center"
+                className="map-fit-inner relative flex-none origin-center"
                 style={{
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                 }}
@@ -1141,11 +1134,16 @@ export function MapModal({
             </div>
           </div>
 
+        </div>
+        <div className={`${tab === 'filters' ? 'flex' : 'hidden'} custom-scroll min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-1`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={showEssentialLayers} className="min-h-[40px] rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950">Essenciais</button>
+            <button type="button" onClick={() => setAllLayers(true)} className="min-h-[40px] rounded-lg border border-white/15 px-3 text-xs text-white">Mostrar todas</button>
+            <button type="button" onClick={() => setAllLayers(false)} className="min-h-[40px] rounded-lg border border-white/15 px-3 text-xs text-white">Ocultar todas</button>
+          </div>
           {/* Category Layer Visibility Toggles */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5">
-            <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              Camadas:
-            </span>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+
             {LAYER_META.map((layer) => {
               const on = layers[layer.key];
               return (
@@ -1153,7 +1151,8 @@ export function MapModal({
                   key={layer.key}
                   type="button"
                   onClick={() => toggleLayer(layer.key)}
-                  className={`flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  aria-pressed={on}
+                  className={`flex min-h-[42px] items-center gap-2 rounded-md border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     on
                       ? 'border-white/20 bg-white/10 text-slate-100 hover:bg-white/15'
                       : 'border-white/5 bg-transparent text-slate-500 hover:text-slate-300'
@@ -1172,13 +1171,7 @@ export function MapModal({
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => setAllLayers(!Object.values(layers).every(Boolean))}
-              className="ml-auto rounded border border-white/15 bg-white/6 px-2 py-0.5 text-[10px] font-semibold text-amber-300 hover:bg-white/12 cursor-pointer whitespace-nowrap"
-            >
-              {Object.values(layers).every(Boolean) ? 'Ocultar todos' : 'Mostrar todos'}
-            </button>
+
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-400">
@@ -1215,27 +1208,28 @@ export function MapModal({
               </button>
             )}
           </div>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-300">
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-xs bg-[#9f873c]" /> Residencial
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-xs bg-[#386299]" /> Negócios
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-xs bg-[#9a5430]" /> Histórico
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-xs bg-[#6e4a8c]" /> Industrial
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-2 w-2 rounded-xs bg-[#a87449]" /> Terra
+              </span>
+            </div>
         </div>
 
-        {/* Event Selector & Fast Travel */}
-        <div className="flex flex-col justify-between">
-          <div>
-            <div className="mb-2.5 hidden items-center justify-between lg:flex">
-              <div>
-                <h2 className="font-display text-lg font-bold text-white">Costa de Aramar</h2>
-                <p className="text-xs text-slate-400">
-                  {RACE_EVENTS.length} eventos · {wonEvents.length} vencidos
-                </p>
-              </div>
-              <button
-                onClick={onClose}
-                className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/15 p-1.5 text-slate-300 hover:border-white/30 hover:text-white cursor-pointer"
-                aria-label="Fechar mapa"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
+        {/* Events: independent scroll, with the map header/close button always visible. */}
+        <div className={`${tab === 'events' ? 'flex' : 'hidden'} min-h-0 flex-1 flex-col gap-1.5`}>
+          <div className="flex min-h-0 flex-1 flex-col">
             {/* City / Intercity Filter Chips */}
             <div className="custom-scroll mb-2.5 flex items-center gap-1 overflow-x-auto pb-1">
               {FILTERS.map((f) => (
@@ -1253,7 +1247,7 @@ export function MapModal({
               ))}
             </div>
 
-            <div className="custom-scroll space-y-2 lg:max-h-[395px] lg:overflow-y-auto lg:pr-1">
+            <div className="custom-scroll grid min-h-0 flex-1 content-start grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
               {filter === 'racers'
                 ? CITY_RACERS.map((racer) => {
                     const wonLens = defeatedRacers[racer.id] ?? [];
@@ -1402,7 +1396,7 @@ export function MapModal({
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-white/10 pt-3">
+          <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t border-white/10 pt-1.5">
             <button
               onClick={() => {
                 onSetWaypoint({

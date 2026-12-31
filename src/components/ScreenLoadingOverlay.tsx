@@ -11,7 +11,7 @@ interface ScreenLoadingOverlayProps {
 export function ScreenLoadingOverlay({
   title,
   subtitle,
-  tip = 'Dica: Pressione Esc ou P a qualquer momento para pausar ou reiniciar a corrida.',
+  tip = 'Dica: use o botão de pausa para ajustar o jogo ou reiniciar uma corrida.',
   durationMs = 2000,
   onComplete,
 }: ScreenLoadingOverlayProps) {
@@ -41,7 +41,7 @@ export function ScreenLoadingOverlay({
   }, [durationMs]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#060912] p-5 pt-safe pb-safe text-white">
+    <div className="screen-loading fixed inset-0 z-40 flex items-center justify-center bg-[#060912] p-5 pt-safe pb-safe text-white">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-25"
@@ -51,7 +51,7 @@ export function ScreenLoadingOverlay({
         }}
       />
 
-      <div className="relative z-10 w-full max-w-lg rounded-xl border border-white/15 bg-[#090d16] p-6 shadow-2xl">
+      <div className="screen-loading-card relative z-10 w-full max-w-lg rounded-xl border border-white/15 bg-[#090d16] p-6 shadow-2xl">
         <div className="text-[11px] font-semibold text-amber-400">{subtitle}</div>
         <h2 className="font-display mt-1 text-2xl font-bold italic text-white sm:text-3xl">{title}</h2>
 

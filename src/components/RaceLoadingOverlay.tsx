@@ -31,6 +31,7 @@ export function RaceLoadingOverlay({
   onComplete,
 }: RaceLoadingOverlayProps) {
   const [progress, setProgress] = useState(6);
+  const finishRef = useRef<() => void>(() => {});
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -48,6 +49,7 @@ export function RaceLoadingOverlay({
       onCompleteRef.current();
     };
 
+    finishRef.current = finish;
     const tick = (now: number) => {
       const elapsed = now - start;
       // Non-linear ease for realistic asset/grid streaming feel
@@ -160,7 +162,7 @@ export function RaceLoadingOverlay({
       : `${Math.round(circuitPreview.totalLengthM)} m`;
 
   return (
-    <div className="fixed inset-0 z-35 flex flex-col justify-between overflow-y-auto bg-[#060912] p-3 pt-safe pb-safe text-white sm:p-6 md:p-8">
+    <div className="race-loading fixed inset-0 z-35 flex flex-col justify-between overflow-y-auto bg-[#060912] p-3 pt-safe pb-safe text-white sm:p-6 md:p-8">
       {/* Midnight Club 3 Urban Speed-Line Backdrop */}
       <div
         aria-hidden="true"
@@ -171,9 +173,9 @@ export function RaceLoadingOverlay({
         }}
       />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between gap-4 sm:gap-6">
+      <div className="race-loading-shell relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between gap-4 sm:gap-6">
         {/* TOP HEADER: Race Title + Key Metadata */}
-        <header className="flex flex-col justify-between gap-3 border-b border-white/15 pb-3 sm:flex-row sm:items-end sm:pb-4">
+        <header className="race-loading-header flex flex-col justify-between gap-3 border-b border-white/15 pb-3 sm:flex-row sm:items-end sm:pb-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tracking-[0.2em] text-amber-400 uppercase sm:text-xs">
               <span>{event.type === 'Off-Road' ? 'Rallye · Off-Road' : event.type}</span>
@@ -188,7 +190,7 @@ export function RaceLoadingOverlay({
             <p className="mt-1 max-w-2xl text-xs text-slate-300 sm:text-sm">{event.description}</p>
           </div>
 
-          <div className="grid shrink-0 grid-cols-4 gap-3 border-t border-white/10 pt-2.5 sm:gap-5 sm:border-t-0 sm:border-l sm:pl-6 sm:pt-0">
+          <div className="race-loading-metrics grid shrink-0 grid-cols-4 gap-3 border-t border-white/10 pt-2.5 sm:gap-5 sm:border-t-0 sm:border-l sm:pl-6 sm:pt-0">
             <div>
               <div className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">Voltas</div>
               <div className="font-display font-mono-nums text-lg font-bold text-white sm:text-2xl">
@@ -217,19 +219,19 @@ export function RaceLoadingOverlay({
         </header>
 
         {/* CENTER SPLIT: Player Car Photo (MC3 DUB Bay) + Circuit Layout Blueprint */}
-        <div className="grid flex-1 grid-cols-1 items-stretch gap-4 lg:grid-cols-[1.25fr_1fr] lg:gap-6">
+        <div className="race-loading-center grid flex-1 grid-cols-1 items-stretch gap-4 lg:grid-cols-[1.25fr_1fr] lg:gap-6">
           {/* LEFT: Player Vehicle Photo Frame */}
-          <div className="relative flex flex-col justify-between overflow-hidden rounded-xl border border-white/15 bg-[#0a0f1d] shadow-2xl">
+          <div className="race-loading-car relative flex flex-col justify-between overflow-hidden rounded-xl border border-white/15 bg-[#0a0f1d] shadow-2xl">
             {/* Corner brackets */}
             <div className="pointer-events-none absolute top-2.5 left-2.5 z-10 h-4 w-4 border-t-2 border-l-2 border-amber-400" />
             <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 h-4 w-4 border-t-2 border-r-2 border-sky-400" />
 
-            <div className="relative aspect-video w-full overflow-hidden bg-[#080c17]">
+            <div className="race-loading-photo relative aspect-video w-full overflow-hidden bg-[#080c17]">
               {carPhotoUrl ? (
                 <img
                   src={carPhotoUrl}
                   alt={`${vehicleSpec.brandName} ${vehicleSpec.name}`}
-                  className="block h-full w-full object-cover"
+                  className="block h-full w-full object-contain"
                 />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0e172a] via-[#090d18] to-[#1a1322] p-6">
@@ -251,7 +253,7 @@ export function RaceLoadingOverlay({
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#0a0f1d] via-[#0a0f1d]/65 to-transparent" />
             </div>
 
-            <div className="relative z-10 -mt-10 flex flex-wrap items-end justify-between gap-3 px-4 pb-4 sm:px-5 sm:pb-5">
+            <div className="race-loading-car-data relative z-10 -mt-10 flex flex-wrap items-end justify-between gap-3 px-4 pb-4 sm:px-5 sm:pb-5">
               <div>
                 <div className="text-[10px] font-bold tracking-[0.18em] text-amber-400 uppercase">
                   Seu Veículo no Grid · {vehicleSpec.category}
@@ -278,7 +280,7 @@ export function RaceLoadingOverlay({
           </div>
 
           {/* RIGHT: Circuit Layout Diagram */}
-          <div className="flex flex-col justify-between rounded-xl border border-white/15 bg-[#0a0f1d] p-4 shadow-2xl sm:p-5">
+          <div className="race-loading-track flex flex-col justify-between rounded-xl border border-white/15 bg-[#0a0f1d] p-4 shadow-2xl sm:p-5">
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
               <div className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-amber-400" />
@@ -297,7 +299,7 @@ export function RaceLoadingOverlay({
               </span>
             </div>
 
-            <div className="my-3 flex flex-1 items-center justify-center rounded-lg border border-white/10 bg-[#060912] p-2">
+            <div className="race-loading-diagram my-3 flex flex-1 items-center justify-center rounded-lg border border-white/10 bg-[#060912] p-2">
               <svg viewBox="0 0 320 210" className="h-full max-h-[210px] w-full">
                 {/* Technical Grid */}
                 <defs>
@@ -385,7 +387,7 @@ export function RaceLoadingOverlay({
         </div>
 
         {/* BOTTOM LOADING PROGRESS BAR + CONTINUE BUTTON */}
-        <footer className="border-t border-white/15 pt-3 sm:pt-4">
+        <footer className="race-loading-footer border-t border-white/15 pt-3 sm:pt-4">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 flex items-center justify-between text-xs">
@@ -404,7 +406,7 @@ export function RaceLoadingOverlay({
             </div>
 
             <button
-              onClick={onComplete}
+              onClick={() => finishRef.current()}
               className="font-display flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-500 px-6 py-2.5 text-sm font-bold tracking-wide text-slate-950 shadow-lg hover:bg-amber-400 cursor-pointer whitespace-nowrap"
             >
               <Play className="h-4 w-4 fill-slate-950" />

@@ -1075,7 +1075,7 @@ export class AramarEngine {
     // Real dynamic headlight SpotLight + subtle undercar neon bounce PointLight mounted on player rig
     this.playerHeadlightSpot = new THREE.SpotLight(0xfff3d4, 0, 78, 0.62, 0.62, 1.15);
     this.playerHeadlightTarget = new THREE.Object3D();
-    this.playerNeonLight = new THREE.PointLight(0x38bdf8, 0, 5.4, 2.0);
+    this.playerNeonLight = new THREE.PointLight(0x38bdf8, 0, 3.6, 2.0);
     this.attachPlayerHeadlightSpot();
 
     // Race checkpoint 3D arch beacon + next preview + start/finish checkered gantry
@@ -2966,8 +2966,7 @@ export class AramarEngine {
     this.playerRig.brakeLightMat.emissiveIntensity = braking ? 3.5 : 0.9;
     this.playerRig.bodyTilt.rotation.x = braking ? 0.03 : vc.phase === 'exit' && p < 0.45 ? -0.025 : 0;
     if (this.playerRig.headlightBeamMesh && this.playerRig.headlightBeamMat) {
-      this.playerRig.headlightBeamMesh.visible = true;
-      this.playerRig.headlightBeamMat.opacity = this.timeOfDay === 'day' ? 0.16 : 0.42;
+      this.playerRig.headlightBeamMesh.visible = false;
     }
   }
 
@@ -3255,10 +3254,10 @@ export class AramarEngine {
     if (!this.playerHeadlightSpot || !this.playerHeadlightTarget) return;
     this.playerHeadlightSpot.position.set(0, 0.95, 1.8);
     this.playerHeadlightTarget.position.set(0, -0.2, 65);
-    this.playerHeadlightSpot.distance = 145;
-    this.playerHeadlightSpot.angle = 0.82;
-    this.playerHeadlightSpot.penumbra = 0.45;
-    this.playerHeadlightSpot.decay = 1.0;
+    this.playerHeadlightSpot.distance = 82;
+    this.playerHeadlightSpot.angle = 0.54;
+    this.playerHeadlightSpot.penumbra = 0.82;
+    this.playerHeadlightSpot.decay = 1.25;
     this.playerHeadlightSpot.color.copy(this.playerRig.headlightMat.color);
     this.playerRig.root.add(this.playerHeadlightSpot);
     this.playerRig.root.add(this.playerHeadlightTarget);
@@ -3267,6 +3266,13 @@ export class AramarEngine {
       this.playerNeonLight.position.set(0, 0.32, 0);
       this.playerRig.root.add(this.playerNeonLight);
     }
+  }
+
+  private updatePlayerHeadlightPosition(): void {
+    if (!this.playerHeadlightSpot) return;
+    const anchors = this.playerRig.frontLampAnchors;
+    if (anchors) this.playerHeadlightSpot.position.copy(anchors[0]).add(anchors[1]).multiplyScalar(0.5);
+    else this.playerHeadlightSpot.position.set(0, 0.95, this.playerRig.halfLength);
   }
 
   public setTimeOfDay(tod: TimeOfDay): void {
@@ -3302,19 +3308,19 @@ export class AramarEngine {
 
   private syncHeadlightBeams(tod: TimeOfDay, hlFactor = tod === 'night' ? 1 : tod === 'sunset' ? 0.5 : 0): void {
     const show = hlFactor > 0.08;
-    const playerBeamOp = THREE.MathUtils.clamp(hlFactor * 0.95, 0, 0.95);
     const otherBeamOp = THREE.MathUtils.clamp(hlFactor * 0.78, 0, 0.78);
     const lensEmissive = 1.8 + hlFactor * 4.4;
     const apply = (rig: CarRig, isPlayer: boolean, isBraking = false) => {
       if (rig.headlightBeamMesh && rig.headlightBeamMat) {
-        rig.headlightBeamMesh.visible = show;
-        rig.headlightBeamMat.opacity = isPlayer ? playerBeamOp : otherBeamOp;
+        // Player has one real forward-facing spotlight; don't stack a white ground plane.
+        rig.headlightBeamMesh.visible = show && !isPlayer;
+        rig.headlightBeamMat.opacity = isPlayer ? 0 : otherBeamOp;
       }
       rig.headlightMat.emissiveIntensity = lensEmissive;
       rig.brakeLightMat.emissiveIntensity = this.getDynamicBrakeLightIntensity(isBraking);
       if (rig.neonLightMesh) {
         const nm = rig.neonLightMesh.material as THREE.MeshBasicMaterial;
-        nm.opacity = 0.12 + hlFactor * 0.78;
+        nm.opacity = 0.08 + hlFactor * 0.46;
       }
     };
     apply(this.playerRig, true, this.playerBrakeLampsActive);
@@ -3326,8 +3332,9 @@ export class AramarEngine {
     if (this.playerHeadlightSpot) {
       // Unmistakable real beam illuminating asphalt, signs, portals & cars ahead in the dark
       const inGarage = this.mode === 'garage';
+      this.updatePlayerHeadlightPosition();
       this.playerHeadlightSpot.visible = !inGarage && hlFactor > 0.05;
-      this.playerHeadlightSpot.intensity = hlFactor > 0.05 ? Math.pow(hlFactor, 1.15) * 260 : 0;
+      this.playerHeadlightSpot.intensity = hlFactor > 0.05 ? Math.pow(hlFactor, 1.15) * 180 : 0;
     }
     if (this.playerNeonLight) {
       const hasNeon = Boolean(this.playerConfig.neonColor && this.playerConfig.neonColor !== 'none');
@@ -3336,7 +3343,7 @@ export class AramarEngine {
       if (hasNeon && this.playerConfig.neonColor !== 'none') {
         this.playerNeonLight.color.set(this.playerConfig.neonColor);
       }
-      this.playerNeonLight.intensity = this.playerNeonLight.visible ? Math.pow(hlFactor, 1.25) * 7.0 : 0;
+      this.playerNeonLight.intensity = this.playerNeonLight.visible ? Math.pow(hlFactor, 1.25) * 3.2 : 0;
     }
   }
 
@@ -4617,6 +4624,7 @@ export class AramarEngine {
     }
 
     this.frameCount++;
+    this.updatePlayerHeadlightPosition();
     if (this.frameCount % 8 === 0) this.world.updateStreetLights(this.px, this.pz, this.atmState.lampHaloOpacity);
 
     // Update ocean shimmer, ripple normal scrolling & sky clouds
