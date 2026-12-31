@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getCarBlueprint, type CarBlueprint, type ProfilePt } from './carBlueprints';
+import { detachExperimentalVehicleVisual } from './experimentalVehicleModels';
 import type { LightColor, RimStyle, SpoilerStyle, VehicleConfig, VehicleSpec } from './vehiclesData';
 
 export interface CarRig {
@@ -155,6 +156,7 @@ function getRimMat(rimColor: string, style: RimStyle): THREE.MeshStandardMateria
 
 /** Disposes non-shared geometries and materials belonging to a CarRig */
 export function disposeCarRig(rig: CarRig): void {
+  detachExperimentalVehicleVisual(rig);
   const disposedGeos = new Set<THREE.BufferGeometry>();
   const disposedMats = new Set<THREE.Material>();
   rig.root.traverse((obj) => {

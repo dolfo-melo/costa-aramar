@@ -26,6 +26,8 @@ interface PauseModalProps {
   dynamicWeather?: boolean;
   audioOn: boolean;
   showTouchHud: boolean;
+  experimentalVehicleModels: boolean;
+  onToggleExperimentalVehicleModels: () => void;
   onResume: () => void;
   onRestartRace: () => void;
   onExitRace: () => void;
@@ -50,6 +52,8 @@ export function PauseModal({
   dynamicWeather = true,
   audioOn,
   showTouchHud,
+  experimentalVehicleModels,
+  onToggleExperimentalVehicleModels,
   onResume,
   onRestartRace,
   onExitRace,
@@ -219,6 +223,19 @@ export function PauseModal({
             </button>
           </div>
         </div>
+
+        <button
+          type="button"
+          aria-pressed={experimentalVehicleModels}
+          onClick={onToggleExperimentalVehicleModels}
+          className={`mt-3 flex min-h-[46px] w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left ${experimentalVehicleModels ? 'border-sky-400/60 bg-sky-500/15 text-sky-200' : 'border-white/12 bg-white/5 text-slate-300'}`}
+        >
+          <span>
+            <span className="block text-xs font-semibold">Modelos GLB (experimental)</span>
+            <span className="block text-[10px] text-slate-400">Brisa e Cheva SR · visual original dos arquivos</span>
+          </span>
+          <span className="text-xs font-bold">{experimentalVehicleModels ? 'Ativo' : 'Desativado'}</span>
+        </button>
 
         {/* Exit to Main Menu */}
         <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3.5">
