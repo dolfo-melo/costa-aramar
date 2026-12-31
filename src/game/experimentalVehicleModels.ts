@@ -8,6 +8,9 @@ const TEST_MODELS: Readonly<Record<string, string>> = {
   'guara-cheva': 'guaraCheva.glb',
 };
 
+// Visual-only correction based on the approved mobile test.
+const EXPERIMENTAL_VISUAL_SCALE = 1.25;
+
 type VisualState = {
   proceduralBody: THREE.Group;
   model: THREE.Group | null;
@@ -63,7 +66,7 @@ function getTemplate(file: string): Promise<THREE.Group> {
   return promise;
 }
 
-/** Fit the model to the existing vehicle length, facing +Z, with wheels on the ground. */
+/** Fit the visual to 125% of the original vehicle length, facing +Z, with wheels on the ground. */
 export function normalizeExperimentalModel(scene: THREE.Group, length: number): THREE.Group {
   const model = new THREE.Group();
   model.add(scene.clone(true));
@@ -72,7 +75,7 @@ export function normalizeExperimentalModel(scene: THREE.Group, length: number): 
   const bounds = new THREE.Box3().setFromObject(model);
   const size = bounds.getSize(new THREE.Vector3());
   if (!Number.isFinite(size.z) || size.z <= 0) throw new Error('Invalid GLB bounds');
-  const scale = length / size.z;
+  const scale = (length / size.z) * EXPERIMENTAL_VISUAL_SCALE;
   const center = bounds.getCenter(new THREE.Vector3());
   model.scale.setScalar(scale);
   model.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
