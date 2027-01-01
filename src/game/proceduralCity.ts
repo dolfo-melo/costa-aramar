@@ -259,12 +259,12 @@ export function generateProceduralCity(
     })
   );
   const grassYardMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x606b41, roughness: 0.94, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ map: textures.grassYard, color: 0xc4cbb4, roughness: 0.94, metalness: 0.0 })
   );
-  const concretePadMat = track(new THREE.MeshStandardMaterial({ color: 0x4c4d50, roughness: 0.88, metalness: 0.04 }));
-  const concreteLightMat = track(new THREE.MeshStandardMaterial({ color: 0xa69f95, roughness: 0.82, metalness: 0.06 }));
+  const concretePadMat = track(new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0x878788, roughness: 0.88, metalness: 0.04 }));
+  const concreteLightMat = track(new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0xc5beb4, roughness: 0.82, metalness: 0.06 }));
   const darkSteelMat = track(new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.38, metalness: 0.72 }));
-  const darkTimberMat = track(new THREE.MeshStandardMaterial({ color: 0x4e3526, roughness: 0.86 }));
+  const darkTimberMat = track(new THREE.MeshStandardMaterial({ map: textures.bark, color: 0x8d6b4c, roughness: 0.86 }));
   const bayDoorMat = track(new THREE.MeshStandardMaterial({ color: 0x1c222a, roughness: 0.42, metalness: 0.55 }));
   const shopWindowMat = track(
     new THREE.MeshStandardMaterial({
@@ -280,8 +280,8 @@ export function generateProceduralCity(
   const roofTerracottaMat = track(
     new THREE.MeshStandardMaterial({ map: textures.roofTerracotta, color: 0xffffff, roughness: 0.84, metalness: 0.02 })
   );
-  const roofSlateMat = track(new THREE.MeshStandardMaterial({ color: 0x525252, roughness: 0.84, metalness: 0.06 }));
-  const roofRustMat = track(new THREE.MeshStandardMaterial({ color: 0x7b3a22, roughness: 0.78, metalness: 0.2 }));
+  const roofSlateMat = track(new THREE.MeshStandardMaterial({ map: textures.stone, color: 0x777775, roughness: 0.84, metalness: 0.06 }));
+  const roofRustMat = track(new THREE.MeshStandardMaterial({ map: textures.metal, color: 0xa76042, roughness: 0.78, metalness: 0.2 }));
 
   const crownGlowMat = track(
     new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.22 })
@@ -345,7 +345,7 @@ export function generateProceduralCity(
   const midGlassFacadeMat = facadeAtHeight(glassFacadeMat, 0.45);
 
   const resWallBaseMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.03 })
+    new THREE.MeshStandardMaterial({ map: textures.plaster, color: 0xffffff, roughness: 0.82, metalness: 0.03 })
   );
   const colonialBaseMat = track(
     new THREE.MeshStandardMaterial({ map: textures.facadeColonial, color: 0xffffff, roughness: 0.84 })
@@ -354,7 +354,7 @@ export function generateProceduralCity(
   const indBaseMat = track(
     new THREE.MeshStandardMaterial({ map: textures.facadeIndustrial, color: 0xffffff, roughness: 0.72, metalness: 0.24 })
   );
-  const containerBaseMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
+  const containerBaseMat = track(new THREE.MeshStandardMaterial({ map: textures.metal, color: 0xffffff, roughness: 0.6 }));
 
   const stackWhiteMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 }));
   const stackRedMat = track(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }));
@@ -362,7 +362,7 @@ export function generateProceduralCity(
   const fountainWaterMat = track(
     new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.14, metalness: 0.35 })
   );
-  const pierWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x7c5836, roughness: 0.85 }));
+  const pierWoodMat = track(new THREE.MeshStandardMaterial({ map: textures.bark, color: 0xab8865, roughness: 0.85 }));
   const hullMat = track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34 }));
   const cabinMat = track(new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38 }));
 

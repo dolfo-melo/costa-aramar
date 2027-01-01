@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ProceduralTextureSet } from './textures';
 import { BARRA_TERMINAL, getClosestRoadDistance, getTerrainHeightAt, getZoneAt, isWaterAt, LANDMARKS, RURAL_HOMESTEADS } from './worldLayout';
 import { makeObbCollider, makeCircleCollider, type ColliderBox } from './proceduralCity';
 import { SMASH_BILLBOARDS, STUNT_RAMPS } from './stuntsData';
@@ -10,7 +11,7 @@ const seed = (n: number) => {
   return v - Math.floor(v);
 };
 
-export function buildBarraCoast(world: THREE.Group, colliders: ColliderBox[], track: Track, lowDetail: boolean) {
+export function buildBarraCoast(world: THREE.Group, colliders: ColliderBox[], track: Track, lowDetail: boolean, textures: ProceduralTextureSet) {
   const port = new THREE.Group();
   port.name = 'barra_port_terminal';
   const mangrove = new THREE.Group();
@@ -22,7 +23,12 @@ export function buildBarraCoast(world: THREE.Group, colliders: ColliderBox[], tr
   const canopy = track(new THREE.IcosahedronGeometry(1, 1));
   const materials = new Map<number, THREE.MeshStandardMaterial>();
   const material = (color: number) => {
-    if (!materials.has(color)) materials.set(color, track(new THREE.MeshStandardMaterial({ color, roughness: .85 })));
+    const map = color === 0x6b5340 ? textures.bark :
+      color === 0x3b6235 || color === 0x4c743d ? textures.foliage :
+      [0xa54e39,0x486a7d,0xbc913e,0x4e6268,0x49555a].includes(color) ? textures.metal :
+      [0x777b79,0x696e6c,0x4d5352].includes(color) ? textures.concrete :
+      color === 0xc7c9bd ? textures.plaster : undefined;
+    if (!materials.has(color)) materials.set(color, track(new THREE.MeshStandardMaterial({ color, map: map ?? null, roughness: .85 })));
     return materials.get(color)!;
   };
   const dummy = new THREE.Object3D();

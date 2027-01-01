@@ -642,3 +642,38 @@ test('new port access is dry and physically traversable; apron uses asphalt', ()
   assert.equal(getSurfaceAt(1281,-215),'asphalt');
   assert(!isBarraTerminalAt(1350,-224));
 });
+
+import { renderSurfacePixels, surfaceNoise, type SurfaceKind } from '../src/game/surfaceTextures';
+import { resolveTextureSize } from '../src/game/textureQuality';
+test('world texture profile keeps 512 on capable tablets and offers one-quarter pixel budget at 256', () => {
+  assert.equal(resolveTextureSize('auto',false,4),512);
+  assert.equal(resolveTextureSize('auto',false,2),256);
+  assert.equal(resolveTextureSize('auto',true,8),256);
+  assert.equal(resolveTextureSize('512',true,2),512);
+  assert.equal(resolveTextureSize('256',false,8),256);
+  assert.equal(resolveTextureSize('512',false,8,256),256);
+  assert.equal(256*256/(512*512),.25);
+});
+test('world material noise wraps exactly across U and V seams', () => {
+  for (const u of [.13,.57,.82]) {
+    assert(Math.abs(surfaceNoise(0,u,19,24,31)-surfaceNoise(1,u,19,24,31))<1e-9);
+    assert(Math.abs(surfaceNoise(u,0,19,24,31)-surfaceNoise(u,1,19,24,31))<1e-9);
+  }
+});
+test('baked surfaces are deterministic, opaque, detailed and preserve their palette at 256/512', () => {
+  const kinds: SurfaceKind[]=['asphalt','dirt','grass','sand','cobble','terracotta','pavers','plaster','metal','bark','foliage','stone','concrete','bump'];
+  for (const kind of kinds) {
+    const a=renderSurfacePixels(kind,256), b=renderSurfacePixels(kind,512);
+    assert.equal(a.length,256*256*4);
+    assert.equal(b.length,512*512*4);
+    let total=0, totalB=0, min=255, max=0;
+    for(let i=0;i<a.length;i+=4) {
+      assert.equal(a[i+3],255);
+      min=Math.min(min,a[i]); max=Math.max(max,a[i]); total+=a[i];
+    }
+    for(let i=0;i<b.length;i+=4) { assert.equal(b[i+3],255); totalB+=b[i]; }
+    assert(max-min >= 18,kind+' lacks surface variation');
+    assert(Math.abs(total/(256*256)-totalB/(512*512))<4,kind+' palette changes');
+  }
+  assert.deepEqual(renderSurfacePixels('grass',256),renderSurfacePixels('grass',256));
+});

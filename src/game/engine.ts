@@ -13,6 +13,7 @@ import { buildCarMesh, disposeCarRig, type CarRig } from './carMesh';
 import { clearExperimentalVehicleModels, setExperimentalVehicleVisual } from './experimentalVehicleModels';
 import { PlayerTaillightEffects } from './taillightTrails';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
+import { readTextureQuality, resolveTextureSize } from './textureQuality';
 import {
   VEHICLES,
   computeEffectiveStats,
@@ -1028,7 +1029,11 @@ export class AramarEngine {
     this.scene.add(this.sunLight.target);
 
     // Build textures & Costa de Aramar world
-    this.textures = createProceduralTextures(this.renderer, this.isTabletPerformance ? TABLET_GRAPHICS.maxAnisotropy : this.isMobileDevice ? 4 : 16);
+    const textureSize = resolveTextureSize(readTextureQuality(), this.isSoftwareGl,
+      (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      this.renderer.capabilities.maxTextureSize);
+    this.textures = createProceduralTextures(this.renderer,
+      this.isTabletPerformance ? TABLET_GRAPHICS.maxAnisotropy : this.isMobileDevice ? 4 : 16, textureSize);
     this.world = buildCostaDeAramarWorld(this.textures, this.isSoftwareGl, this.isMobileDevice, this.isTabletPerformance);
     this.scene.add(this.world.worldGroup);
     this.scene.add(this.world.garageGroup);
