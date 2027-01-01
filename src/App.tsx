@@ -42,6 +42,7 @@ import { GaragePanel } from './components/GaragePanel';
 import { IntroCutsceneOverlay } from './components/IntroCutsceneOverlay';
 import { MapModal } from './components/MapModal';
 import { Minimap } from './components/Minimap';
+import { DrivingRegionStatus } from './components/DrivingRegionStatus';
 import { PauseModal } from './components/PauseModal';
 import { RaceLoadingOverlay } from './components/RaceLoadingOverlay';
 import { RacerChallengeModal } from './components/RacerChallengeModal';
@@ -1814,28 +1815,25 @@ export default function App() {
         <div className="driving-hud pointer-events-none fixed inset-0 z-10 flex flex-col justify-between px-safe pt-safe pb-safe">
           {/* Top Bar */}
           <div className="driving-top flex items-start justify-between gap-2 sm:gap-4">
-            {/* Top-left: Location + Active Race / Police */}
-            <div className="driving-top-left min-w-0 space-y-1.5 sm:space-y-2">
-              <div
-                className={`pointer-events-auto inline-flex items-center rounded-lg border border-white/12 bg-[#0a0d12]/84 ${
-                  !device.isTablet
-                    ? 'max-w-[162px] gap-1 px-2 py-1'
-                    : 'max-w-[175px] gap-1.5 px-2.5 py-1.5 sm:max-w-none sm:gap-2 sm:px-3'
-                }`}
-              >
-                <span className={`font-display truncate font-bold text-white ${!device.isTablet ? 'text-[10px]' : 'text-xs sm:text-sm'}`}>
-                  {hud.currentCity}
-                </span>
-                <span className={`text-slate-500 ${device.isTablet ? 'hidden sm:inline' : 'hidden'}`}>·</span>
-                <span className={`hidden whitespace-nowrap text-slate-300 ${!device.isTablet ? '' : 'sm:inline text-xs'}`}>
-                  {hud.surface}
-                </span>
-                <span className="text-slate-500">·</span>
-                <span className={`font-mono-nums shrink-0 font-semibold text-amber-400 whitespace-nowrap ${!device.isTablet ? 'text-[10px]' : 'text-[11px] sm:text-xs'}`}>
-                  R$ {save.credits.toLocaleString('pt-BR')}
-                </span>
+            {/* Top-left: permanent enlarged minimap; race / GPS details scroll independently */}
+            <div className={`driving-top-left ${hud.race ? 'driving-top-racing' : ''}`}>
+              <div className="driving-minimap pointer-events-auto">
+                <Minimap
+                  playerX={hud.playerX}
+                  playerZ={hud.playerZ}
+                  playerHeading={hud.playerHeading}
+                  actors={hud.minimapActors}
+                  routePoints={hud.race?.routePoints}
+                  routeClosed={hud.race?.closed}
+                  waypointRoute={hud.waypointRoute}
+                  compact={!device.isTablet}
+                  onClickMap={() => {
+                    returnOverlayRef.current = 'none';
+                    setOverlay('map');
+                  }}
+                />
               </div>
-
+              <div className="driving-left-details space-y-1.5 sm:space-y-2">
               {/* Active Championship Compact Chip */}
               {activeChamp && !hud.race && (
                 <div>
@@ -2151,9 +2149,10 @@ export default function App() {
                   )}
                 </div>
               )}
+              </div>
             </div>
 
-            {/* Top-right: Quick Nav (compact 1-row on phones, full on tablets/desktop) + Minimap */}
+            {/* Top-right: Quick Nav + regional location and balance */}
             <div className="driving-top-right flex shrink-0 flex-col items-end gap-1 sm:gap-2">
               {!device.isTablet ? (
                 <div className="pointer-events-auto flex flex-col items-end gap-1">
@@ -2392,42 +2391,30 @@ export default function App() {
                 </div>
               )}
 
-              <div className={`driving-minimap pointer-events-auto ${!device.isTablet && showPhoneMenu ? 'hidden' : ''}`}>
-                <Minimap
-                  playerX={hud.playerX}
-                  playerZ={hud.playerZ}
-                  playerHeading={hud.playerHeading}
-                  actors={hud.minimapActors}
-                  routePoints={hud.race?.routePoints}
-                  routeClosed={hud.race?.closed}
-                  waypointRoute={hud.waypointRoute}
-                  compact={!device.isTablet}
-                  onClickMap={() => {
-                    returnOverlayRef.current = 'none';
-                    setOverlay('map');
-                  }}
-                />
+              <DrivingRegionStatus
+                regionId={hud.regionId}
+                location={hud.currentCity}
+                credits={save.credits}
+                surface={device.isTablet ? hud.surface : undefined}
+              />
+              <div className="driving-alerts pointer-events-none">
+                {hud.gasNotice && overlay === 'none' && (
+                  <div className="rounded-lg border border-amber-400/80 bg-[#0a0d12]/90 px-2.5 py-1.5 text-left font-display text-[11px] font-bold leading-snug text-amber-300 shadow-xl backdrop-blur-sm sm:px-3 sm:text-xs animate-pulse">
+                    {hud.gasNotice}
+                  </div>
+                )}
+                {hud.playerHealth <= 25 && overlay === 'none' && !hud.crashActive && (
+                  <div className="rounded-lg border border-red-500/80 bg-red-950/88 px-2.5 py-1.5 text-left font-display text-[10px] font-bold leading-snug text-red-200 shadow-lg backdrop-blur-sm sm:px-3 sm:text-xs animate-pulse">
+                    ⚠️ Dano Crítico! Procure um Posto ou Oficina
+                  </div>
+                )}
+                {hud.race && !hud.race.introActive && hud.race.raceNotice && hud.race.countdown <= 0 && !hud.race.wrongWay && (
+                  <div className="rounded-lg border border-amber-400/60 bg-[#0a0d12]/90 px-2.5 py-1 text-left font-display text-[11px] font-bold text-amber-300 shadow-lg backdrop-blur-sm sm:px-3 sm:text-xs">
+                    {hud.race.raceNotice}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
-
-          {/* MIDDLE-LEFT ALERTS DOCK: keeps the center of the road completely unobstructed! */}
-          <div className="pointer-events-none fixed left-0 top-1/2 z-10 flex max-w-[170px] -translate-y-1/2 flex-col items-start gap-1.5 pl-safe sm:max-w-[235px]">
-            {hud.gasNotice && overlay === 'none' && (
-              <div className="rounded-lg border border-amber-400/80 bg-[#0a0d12]/90 px-2.5 py-1.5 text-left font-display text-[11px] font-bold leading-snug text-amber-300 shadow-xl backdrop-blur-sm sm:px-3 sm:text-xs animate-pulse">
-                {hud.gasNotice}
-              </div>
-            )}
-            {hud.playerHealth <= 25 && overlay === 'none' && !hud.crashActive && (
-              <div className="rounded-lg border border-red-500/80 bg-red-950/88 px-2.5 py-1.5 text-left font-display text-[10px] font-bold leading-snug text-red-200 shadow-lg backdrop-blur-sm sm:px-3 sm:text-xs animate-pulse">
-                ⚠️ Dano Crítico! Procure um Posto ou Oficina
-              </div>
-            )}
-            {hud.race && !hud.race.introActive && hud.race.raceNotice && hud.race.countdown <= 0 && !hud.race.wrongWay && (
-              <div className="rounded-lg border border-amber-400/60 bg-[#0a0d12]/90 px-2.5 py-1 text-left font-display text-[11px] font-bold text-amber-300 shadow-lg backdrop-blur-sm sm:px-3 sm:text-xs">
-                {hud.race.raceNotice}
-              </div>
-            )}
           </div>
 
           {/* TOP-CENTER RALLY PACE NOTE: stays high at the top edge so the road ahead stays completely unobstructed */}

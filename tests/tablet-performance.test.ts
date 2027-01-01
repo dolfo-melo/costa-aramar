@@ -367,3 +367,182 @@ test('landscape HUD stretches full width and anchors controls to opposing flanks
   assert.match(css, /\.touch-deck-landscape-phone \.touch-right \{ justify-self: end/);
   assert.match(css, /\.regional-splash \{[^}]*left: 50%[^}]*pointer-events: none/);
 });
+
+import { PORTAL_ATLAS, PORTAL_PLATES, createPortalPlateGeometry, portalPlateAspect } from '../src/game/portalArt';
+import { PORTAL_PLACEMENTS, PORTAL_CLEARANCE, resolvePortalPose } from '../src/game/roadSignage';
+import { getNearestRoadInfo, isWaterAt } from '../src/game/worldLayout';
+import { buildCostaDeAramarWorld } from '../src/game/worldBuilder';
+import type { ProceduralTextureSet } from '../src/game/textures';
+import { makeCircleCollider } from '../src/game/proceduralCity';
+
+test('all eight portal artwork faces retain their source aspect ratio and independent UV crops', () => {
+  const data = readFileSync(new URL('../public/' + PORTAL_ATLAS.path, import.meta.url));
+  assert.equal(data.readUInt32BE(16), PORTAL_ATLAS.width);
+  assert.equal(data.readUInt32BE(20), PORTAL_ATLAS.height);
+  assert.equal(data[25], 6); // PNG RGBA
+  const slices = new Set<string>();
+  for (const city of CITIES) {
+    for (const side of ['entry', 'exit'] as const) {
+      const rect = PORTAL_PLATES[city.id][side];
+      const [l,t,r,b] = rect;
+      assert(l >= 0 && t >= 0 && r <= PORTAL_ATLAS.width && b <= PORTAL_ATLAS.height);
+      assert(r > l && b > t);
+      const geo = createPortalPlateGeometry(city.id, side);
+      assert(Math.abs(geo.parameters.width / geo.parameters.height - portalPlateAspect(city.id, side)) < 1e-6);
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) {
+        assert(uv.getX(i) > l / PORTAL_ATLAS.width && uv.getX(i) < r / PORTAL_ATLAS.width);
+        assert(uv.getY(i) > 1-b/PORTAL_ATLAS.height && uv.getY(i) < 1-t/PORTAL_ATLAS.height);
+      }
+      assert(!slices.has(rect.join(',')));
+      slices.add(rect.join(','));
+      geo.dispose();
+    }
+  }
+  assert.equal(slices.size, 8);
+});
+
+test('all thirteen city portal positions keep supports off road and water and face incoming cars', () => {
+  const colliders: ReturnType<typeof makeCircleCollider>[] = [];
+  for (const cfg of PORTAL_PLACEMENTS) {
+    const road = ROAD_NETWORK.find(r => r.id === cfg.roadId)!;
+    const pose = resolvePortalPose(cfg, road, colliders);
+    assert(pose, cfg.roadId);
+    const inward = cfg.enteringForward ? 1 : -1;
+    assert((Math.sin(pose.yaw)*pose.dir.x + Math.cos(pose.yaw)*pose.dir.z)*inward < -.99);
+    for (const post of pose.posts) {
+      assert(getNearestRoadInfo(post.x,post.z).dist >= 1.35);
+      assert(!isWaterAt(post.x,post.z));
+      colliders.push(makeCircleCollider(post.x,post.z,1.1));
+    }
+  }
+  assert.equal(colliders.length, 26);
+});
+
+test('complete tablet world builds 13 portals, 26 correctly facing art meshes and four construction batches each', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const noop = () => {};
+  const gradient = { addColorStop: noop };
+  const ctx = new Proxy({
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    measureText: () => ({width:128}),
+    getImageData: () => ({data:new Uint8ClampedArray(4)}),
+  }, { get: (obj, key) => Reflect.has(obj,key) ? Reflect.get(obj,key) : noop });
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({width:128,height:128,getContext:()=>ctx})}});
+  const actualLoad = THREE.TextureLoader.prototype.load;
+  let finish!: () => void;
+  THREE.TextureLoader.prototype.load = function(_url,onLoad) {
+    const tex = new THREE.Texture({width:PORTAL_ATLAS.width, height:PORTAL_ATLAS.height} as HTMLImageElement);
+    finish = () => onLoad?.(tex);
+    return tex;
+  };
+  const tex = new THREE.Texture();
+  let world: ReturnType<typeof buildCostaDeAramarWorld> | undefined;
+  try {
+    world = buildCostaDeAramarWorld(new Proxy({}, {get:()=>tex}) as ProceduralTextureSet, true,true,true);
+    const portals = world.worldGroup.getObjectByName('city_portals')!;
+    assert.equal(portals.children.length, 13);
+    finish();
+    const materials = new Set<THREE.Material>();
+    const geometries = new Set<THREE.BufferGeometry>();
+    for (const portal of portals.children) {
+      const faces = portal.children.filter(c => c instanceof THREE.Mesh && !(c instanceof THREE.InstancedMesh)) as THREE.Mesh[];
+      assert.equal(faces.length,2);
+      assert.equal(portal.children.filter(c=>c instanceof THREE.InstancedMesh).length,4);
+      assert.equal(portal.children.filter(c=>c instanceof THREE.Light).length,0);
+      for (const face of faces) {
+        assert(face.visible);
+        const geo = face.geometry as THREE.PlaneGeometry;
+        assert(face.position.y-geo.parameters.height*face.scale.y/2 >= PORTAL_CLEARANCE-1e-6);
+        materials.add(face.material as THREE.Material); geometries.add(face.geometry);
+      }
+      assert.equal(faces[0].rotation.y,0);
+      assert.equal(faces[1].rotation.y,Math.PI);
+    }
+    assert.equal(materials.size,1);
+    assert.equal(geometries.size,8);
+  } finally {
+    world?.dispose(); tex.dispose(); THREE.TextureLoader.prototype.load=actualLoad;
+    if (descriptor) Object.defineProperty(globalThis,'document',descriptor);
+    else Reflect.deleteProperty(globalThis,'document');
+  }
+});
+
+import { DrivingRegionStatus } from '../src/components/DrivingRegionStatus';
+import { MINIMAP_VIEW, minimapVisibleCrop } from '../src/game/minimapViewport';
+
+test('the regional wallet supports all seven artwork identities, complete Portuguese labels and BRL balances', () => {
+  const regions = [
+    ['aramar','Aramar'],
+    ['sao-jeronimo','São Jerônimo'],
+    ['imaculada','Imaculada das Pedras'],
+    ['barra-mangues','Barra dos Mangues'],
+    ['serra','Morro Jerônimo'],
+    ['se-200','Rodovia Circular SE-100'],
+    ['rural','Zona Rural · Sertão Norte'],
+  ] as const;
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  for (const [regionId, location] of regions) {
+    const markup = renderToStaticMarkup(createElement(DrivingRegionStatus, {
+      regionId, location, credits: 18000, surface: 'Asfalto',
+    }));
+    assert(markup.includes(`data-region="${regionId}"`));
+    assert(markup.includes(location));
+    assert(markup.includes('18.000'));
+    assert(markup.includes('Asfalto'));
+    assert(!markup.includes('truncate'));
+    assert(css.includes(`[data-region="${regionId}"]`));
+  }
+  const split = renderToStaticMarkup(createElement(DrivingRegionStatus,{
+    regionId:'rural', location:'Zona Rural · Sertão Norte', credits:9999999,
+  }));
+  assert(split.includes('driving-region-detail'));
+  assert(split.includes('9.999.999'));
+  assert(!split.includes('driving-region-surface'));
+});
+
+test('HUD fonts are bundled local WOFF2 files, with five OFL licenses for the six weights/styles', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
+  const names = [...css.matchAll(/url\("\/assets\/fonts\/hud\/([^"]+\.woff2)"\)/g)].map(m=>m[1]);
+  assert.equal(names.length,6);
+  let bytes = 0;
+  for (const name of names) {
+    const data = readFileSync(new URL('../public/assets/fonts/hud/'+name,import.meta.url));
+    assert.equal(data.toString('ascii',0,4),'wOF2');
+    bytes += data.length;
+  }
+  assert(bytes < 220*1024);
+  for(const family of ['barlow-condensed','caveat','cormorant-garamond','fraunces','oswald']){
+    assert(readFileSync(new URL('../public/assets/fonts/hud/'+family+'-OFL.txt',import.meta.url),'utf8').includes('SIL Open Font License'));
+  }
+});
+
+test('minimap is on left permanently, status on right, map stays enlarged and independently bounded', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url),'utf8');
+  const left = app.indexOf('className={`driving-top-left ');
+  const right = app.indexOf('className="driving-top-right',left);
+  const map = app.indexOf('<Minimap',left), region = app.indexOf('<DrivingRegionStatus',right);
+  assert(left >= 0 && left < map && map < right && right < region);
+  assert(!app.slice(left,map).includes('showPhoneMenu'));
+  const css = readFileSync(new URL('../src/index.css', import.meta.url),'utf8');
+  assert.match(css,/\.driving-minimap \{ flex: none;/);
+  assert.match(css,/\.driving-left-details \{[^}]*overflow: auto/);
+  assert.match(css,/\.minimap-button\.minimap-compact \{ width: clamp\(96px, 30dvh, 146px\)/);
+  assert.match(css,/\.driving-top-racing \{ flex-direction: row;/);
+  assert.match(css,/\.minimap-canvas \{ width: 100%; height: auto; aspect-ratio: 196\/152;/);
+});
+
+test('minimap backing resolution doubles without changing logical projection and clips draws to visible source pixels', () => {
+  assert.deepEqual(MINIMAP_VIEW, {width:196,height:152,pixelRatio:2,scale:.24});
+  const crop = minimapVisibleCrop(1000,800,-200,-160,.5)!;
+  assert.deepEqual(crop,{sx:204,sy:168,sw:392,sh:304,dx:-98,dy:-76,dw:196,dh:152});
+  const edge = minimapVisibleCrop(1000,800, -30,-15,.5)!;
+  assert.equal(edge.sx,0); assert.equal(edge.sy,0);
+  assert.equal(edge.dx,-30); assert.equal(edge.dy,-15);
+  assert(edge.dx+edge.dw <= 98 && edge.dy+edge.dh <= 76);
+  assert.equal(minimapVisibleCrop(1000,800,200,200,.5),null);
+  const source = readFileSync(new URL('../src/components/Minimap.tsx',import.meta.url),'utf8');
+  assert(source.includes('ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)'));
+  assert(source.includes('minimapVisibleCrop(staticMap.width, staticMap.height'));
+});
