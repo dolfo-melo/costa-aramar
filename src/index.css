@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+
+/* The compact cockpit uses locally bundled Latin subsets (SIL OFL).
+   They remain available offline in the Android app. */
+@font-face { font-family: "HUD Barlow"; src: url("/assets/fonts/hud/barlow-bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "HUD Barlow"; src: url("/assets/fonts/hud/barlow-bold-italic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "HUD Cormorant"; src: url("/assets/fonts/hud/cormorant-bold-italic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "HUD Oswald"; src: url("/assets/fonts/hud/oswald-bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "HUD Caveat"; src: url("/assets/fonts/hud/caveat-bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "HUD Fraunces"; src: url("/assets/fonts/hud/fraunces-bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+
 @theme {
   --font-display: "Chakra Petch", sans-serif;
   --font-sans: "Plus Jakarta Sans", sans-serif;
@@ -466,6 +476,93 @@
    the HUD when justify-between is inherited from the desktop flex layout. */
 .driving-hud { box-sizing: border-box; width: 100%; min-width: 0; }
 .driving-top, .driving-center, .touch-deck, .touch-deck-row { width: 100%; min-width: 0; max-width: 100%; }
+
+/* Map anchored left; region and wallet under the existing top-right controls.
+   Only the auxiliary information can scroll, never the minimap itself. */
+.driving-top { flex: 0 0 auto; }
+.driving-top-left { display: flex; flex-direction: column; align-items: flex-start; flex: 0 1 auto; min-width: 0; max-width: 42%; gap: 5px; }
+.driving-top-right { flex: 0 1 auto; min-width: 0; max-width: 56%; }
+.driving-left-details { min-height: 0; max-width: 100%; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.driving-left-details > div { max-width: 100%; }
+.driving-left-details:not(:empty) { pointer-events: auto; }
+.driving-left-details:empty, .driving-alerts:empty { display: none; }
+.driving-minimap { flex: none; max-width: 100%; }
+.minimap-button { width: clamp(152px, 24vw, 216px); max-width: 100%; }
+.minimap-button.minimap-compact { width: clamp(112px, 30vw, 144px); }
+.minimap-canvas { width: 100%; height: auto; aspect-ratio: 196/152; }
+.minimap-footer { font-size: 11px; line-height: 1.35; }
+.driving-region-status {
+  --region-accent: #fbbf24;
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: 2px;
+  min-width: min(124px, 100%);
+  max-width: min(240px, 100%);
+  padding: 5px 9px 6px;
+  background: rgba(10,13,18,.88);
+  border: 1px solid rgba(255,255,255,.14);
+  border-right: 2px solid var(--region-accent);
+  border-radius: 8px;
+  text-align: right;
+  color: #fff5db;
+}
+.driving-region-name {
+  font-family: "HUD Barlow", var(--font-display), sans-serif;
+  font-weight: 700;
+  font-style: italic;
+  font-size: clamp(17px, 2.2vw, 24px);
+  line-height: 1.05;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px #000, 0 2px 0 #0008;
+}
+.driving-region-status[data-region="aramar"] { --region-accent: #ffad37; }
+.driving-region-status[data-region="sao-jeronimo"] { --region-accent: #fa859e; }
+.driving-region-status[data-region="sao-jeronimo"] .driving-region-name {
+  font-family: "HUD Cormorant", Georgia, serif; text-transform: none; letter-spacing: -.025em;
+  font-size: clamp(18px, 2.5vw, 26px);
+}
+.driving-region-status[data-region="imaculada"] { --region-accent: #f6c64c; }
+.driving-region-status[data-region="imaculada"] .driving-region-name {
+  font-family: "HUD Oswald", "HUD Barlow", sans-serif; font-style: normal;
+  font-size: clamp(14px, 2vw, 20px); letter-spacing: .015em;
+}
+.driving-region-status[data-region="barra-mangues"] { --region-accent: #91e65a; }
+.driving-region-status[data-region="barra-mangues"] .driving-region-name {
+  font-family: "HUD Caveat", "HUD Barlow", cursive; font-style: normal;
+  font-size: clamp(19px, 2.8vw, 29px); text-transform: none; color: #eaffcb;
+}
+.driving-region-status[data-region="serra"] { --region-accent: #eaa745; }
+.driving-region-status[data-region="rural"] { --region-accent: #ef9252; }
+.driving-region-status[data-region="rural"] .driving-region-name,
+.driving-region-status[data-region="serra"] .driving-region-name {
+  font-family: "HUD Fraunces", Georgia, serif; font-style: normal;
+  font-size: clamp(15px, 2vw, 21px); text-transform: none;
+}
+.driving-region-status[data-region="serra"] .driving-region-name { font-style: italic; letter-spacing: -.02em; }
+.driving-region-status[data-region="se-200"] { --region-accent: #43bd92; }
+.driving-region-status[data-region="se-200"] .driving-region-name {
+  font-family: "HUD Oswald", "HUD Barlow", sans-serif; font-style: normal;
+  font-size: clamp(14px, 2vw, 20px); color: #e5fff2;
+}
+.driving-region-detail { max-width: 100%; overflow-wrap: anywhere; font-size: 10px; line-height: 1.2; color: #cbd5e1; }
+.driving-region-balance { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 3px 8px; max-width: 100%; }
+.driving-region-surface { font-size: 10px; line-height: 1; color: #a6b2c4; }
+.driving-region-money { font-family: "HUD Barlow", sans-serif; font-size: clamp(18px, 2.3vw, 24px); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; color: #ffc64c; line-height: 1; white-space: nowrap; }
+.driving-region-money > span { font-size: .78em; }
+.driving-alerts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: min(235px,100%); }
+@media (orientation: portrait) {
+  .driving-top-left { max-width: 42%; max-height: 43dvh; }
+  .driving-top-right { max-width: 56%; max-height: 43dvh; overflow: auto; scrollbar-width: thin; }
+  .driving-top-right > div:first-child { max-width: 100%; }
+  .driving-top-right > div:first-child > div { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+}
+@media (orientation: landscape) {
+  .minimap-button { width: clamp(152px, 33dvh, 216px); }
+  .minimap-button.minimap-compact { width: clamp(96px, 30dvh, 146px); }
+}
 @media (orientation: landscape) {
   .touch-deck-landscape-phone {
     display: grid;
@@ -485,7 +582,8 @@
 @media (orientation: landscape) and (max-height: 599px) {
   .driving-hud { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; justify-content: stretch; justify-items: stretch; gap: 2px; padding-top: max(5px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top,0px)); padding-bottom: max(5px, env(safe-area-inset-bottom,0px), var(--safe-area-inset-bottom,0px)); }
   .driving-top { min-height: 0; max-height: 55dvh; }
-  .driving-top-left, .driving-top-right { max-height: 54dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .driving-top-left, .driving-top-right { max-height: 54dvh; min-height: 0; }
+  .driving-top-right { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .driving-top-left { min-width: 0; max-width: 45%; }
   .driving-top-right { min-width: 0; max-width: 54%; }
   .driving-top-right > div { max-width: 100%; }
@@ -506,12 +604,20 @@
   .race-hud-metrics > div > div:last-child { font-size: 10px; white-space: nowrap; line-height: 1.2; }
   .race-hud-metrics > div > div:first-child { font-size: 9px; line-height: 1.2; }
 }
+/* Wide but short phones can place race telemetry beside the map, preventing
+   the enlarged map from pushing the race timer into a scrollable area. */
+@media (orientation: landscape) and (min-width: 720px) and (max-height: 499px) {
+  .driving-top-racing { flex-direction: row; max-width: 50%; gap: 6px; }
+  .driving-top-racing .driving-left-details { flex: 0 1 auto; max-height: 48dvh; }
+}
 @media (orientation: landscape) and (max-height: 340px) {
   .driving-top { max-height: 49dvh; }
   .driving-top-left,.driving-top-right { max-height: 48dvh; }
   .touch-speedo { padding: 4px 6px; gap: 4px; }
   .touch-speedo > div:last-child { display: none; }
-  .driving-minimap canvas { max-height: 66px; object-fit: contain; }
+  .minimap-button.minimap-compact { width: clamp(90px, 29dvh, 105px); }
+  .minimap-footer { font-size: 10px; line-height: 1.1; }
+  .driving-region-status { padding: 4px 7px; }
 }
 
 @media (orientation: landscape) and (max-width: 540px) {

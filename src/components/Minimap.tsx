@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { MinimapActor } from '../game/engine';
+import { MINIMAP_VIEW, minimapVisibleCrop } from '../game/minimapViewport';
 import {
   CITY_BLOCKS,
   ROAD_NETWORK,
@@ -214,9 +215,8 @@ export function Minimap({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = canvas.width;
-    const h = canvas.height;
-    const viewScale = 0.24; // sharp street-level zoom: clearly shows blocks & collateral streets!
+    const { width: w, height: h, pixelRatio, scale: viewScale } = MINIMAP_VIEW;
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#0e3c59';
@@ -234,7 +234,11 @@ export function Minimap({
     const ratio = viewScale / BAKE_SCALE;
     const drawX = (WORLD_BOUNDS.minX - playerX) * viewScale;
     const drawY = (WORLD_BOUNDS.minZ - playerZ) * viewScale;
-    ctx.drawImage(staticMap, drawX, drawY, staticMap.width * ratio, staticMap.height * ratio);
+    const crop = minimapVisibleCrop(staticMap.width, staticMap.height, drawX, drawY, ratio);
+    if (crop) {
+      const { sx, sy, sw, sh, dx, dy, dw, dh } = crop;
+      ctx.drawImage(staticMap, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
 
     // Draw exact road-following active race route (never cuts across blocks!)
     if (routePoints && routePoints.length > 1) {
@@ -467,18 +471,15 @@ export function Minimap({
     <button
       onClick={onClickMap}
       title="Abrir mapa de Costa de Aramar (M)"
-      className="group relative block overflow-hidden rounded-lg border border-white/15 bg-[#0a0d12]/90 shadow-lg transition-transform hover:scale-[1.02] cursor-pointer touch-none"
+      aria-label="Abrir mapa de Costa de Aramar"
+      className={`minimap-button group relative block overflow-hidden rounded-lg border border-white/15 bg-[#0a0d12]/90 shadow-lg cursor-pointer touch-none ${compact ? 'minimap-compact' : ''}`}
     >
       <div className="relative">
         <canvas
           ref={canvasRef}
-          width={196}
-          height={152}
-          className={
-            compact
-              ? 'block h-[68px] w-[88px] landscape:h-[clamp(48px,18dvh,72px)] landscape:w-auto landscape:aspect-[196/152]'
-              : 'block h-[92px] w-[120px] sm:h-[124px] sm:w-[162px] lg:h-[152px] lg:w-[196px]'
-          }
+          width={MINIMAP_VIEW.width * MINIMAP_VIEW.pixelRatio}
+          height={MINIMAP_VIEW.height * MINIMAP_VIEW.pixelRatio}
+          className="minimap-canvas block"
         />
         <div
           aria-hidden="true"
@@ -502,7 +503,7 @@ export function Minimap({
           </span>
         </div>
       </div>
-      <div className="flex items-center justify-between border-t border-white/10 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[10px] sm:text-[11px] font-medium text-slate-300">
+      <div className="minimap-footer flex items-center justify-between border-t border-white/10 px-2 py-0.5 font-medium text-slate-300">
         <span className="truncate">
           {routePoints ? 'Traçado' : waypointRoute && waypointRoute.length > 1 ? 'Rota GPS' : 'Mapa'}
         </span>
