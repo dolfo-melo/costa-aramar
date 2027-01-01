@@ -179,8 +179,8 @@ export const PHOTO_SPOTS: PhotoSpot[] = [
   {
     id: 'serra-oeste',
     tag: '07 · Zona Rural',
-    name: 'Mirante da Serra Alta (Morro Jerônimo)',
-    region: 'Morro Jerônimo',
+    name: 'Mirante da Serra Alta (Serra do Jerônimo)',
+    region: 'Serra do Jerônimo',
     description: 'Estradas de terra na serra oeste junto à capelinha branca, celeiros, pastos e encostas verdes.',
     pos: { x: -1565, z: 10 },
     camPos: [-1695, 58, 125],
@@ -191,8 +191,8 @@ export const PHOTO_SPOTS: PhotoSpot[] = [
   {
     id: 'crista-norte',
     tag: '08 · Zona Rural',
-    name: 'Mirante da Crista Norte do Morro Jerônimo',
-    region: 'Morro Jerônimo',
+    name: 'Mirante da Crista Norte da Serra do Jerônimo',
+    region: 'Serra do Jerônimo',
     description: 'Vista alta da trilha de terra da crista norte, fazendas de montanha e a rodovia lá embaixo.',
     pos: { x: -970, z: -1015 },
     camPos: [-1235, 68, -1105],
@@ -845,7 +845,7 @@ export function isWaterAt(x: number, z: number): boolean {
 
 // ==================== HIGHWAY LOOP & INTER-CITY BACKBONE ====================
 export const HIGHWAY_LOOP: Vec2[] = [
-  // East SE-100 crossing Rio Aramar mouth & Reserva de Mangue
+  // East SE-200 crossing Rio Aramar mouth & Reserva de Mangue
   { x: 645, z: 545 },
   { x: 960, z: 375 },
   { x: 1125, z: 145 },
@@ -859,7 +859,7 @@ export const HIGHWAY_LOOP: Vec2[] = [
   { x: -215, z: -915 },
   { x: -535, z: -945 },
   { x: -820, z: -855 },
-  // Descending West SE-065 along Morro Jerônimo backdrop
+  // Descending West SE-200 along Serra do Jerônimo backdrop
   { x: -1025, z: -640 },
   { x: -1305, z: -355 },
   { x: -1440, z: -45 },
@@ -891,7 +891,7 @@ const SJ_Z = [-245, -145, -45, 55, 155];
 const PRIMARY_ROADS: RawRoadDef[] = [
   {
     id: 'rodovia-circular',
-    name: 'Rodovia Circular SE-100 / SE-200 / SE-065',
+    name: 'Rodovia Circular SE-200',
     points: HIGHWAY_LOOP,
     width: 22,
     closed: true,
@@ -1333,7 +1333,7 @@ const PRIMARY_ROADS: RawRoadDef[] = [
   },
   {
     id: 'acesso-aramar-leste-se100',
-    name: 'Ligação Porto SE-100',
+    name: 'Ligação Porto SE-200',
     points: [
       { x: 620, z: 555 },
       { x: 645, z: 545 },
@@ -1345,7 +1345,7 @@ const PRIMARY_ROADS: RawRoadDef[] = [
   },
   {
     id: 'acesso-imaculada-norte',
-    name: 'Acesso Industrial Norte SE-100',
+    name: 'Acesso Industrial Norte SE-200',
     points: [
       { x: 40, z: -830 },
       { x: 120, z: -830 },
@@ -1357,7 +1357,7 @@ const PRIMARY_ROADS: RawRoadDef[] = [
   },
   {
     id: 'acesso-imaculada-oeste',
-    name: 'Acesso Industrial Oeste SE-100',
+    name: 'Acesso Industrial Oeste SE-200',
     points: [
       { x: -740, z: -830 },
       { x: -820, z: -855 },
@@ -1369,7 +1369,7 @@ const PRIMARY_ROADS: RawRoadDef[] = [
   },
   {
     id: 'acesso-barra-oeste',
-    name: 'Acesso Oeste Barra SE-100',
+    name: 'Acesso Oeste Barra SE-200',
     points: [
       { x: 405, z: -665 },
       { x: 600, z: -605 },
@@ -1429,7 +1429,7 @@ const PRIMARY_ROADS: RawRoadDef[] = [
     surface: 'asphalt',
     tier: 'primary',
   },
-  // Reconnect isolated SW block (bm-blk-0-3) across SE-100 to the rest of Barra dos Mangues
+  // Reconnect isolated SW block (bm-blk-0-3) across SE-200 to the rest of Barra dos Mangues
   {
     id: 'acesso-barra-ligacao-bm3',
     name: 'Ligação Oeste BM-3',
@@ -2054,7 +2054,7 @@ const DIRT_ROADS: RawRoadDef[] = [
   // ---- ZONA RURAL DO MORRO (SERRA OESTE & NOROESTE FORA DA SE-065) ----
   {
     id: 'estrada-terra-morro-sul',
-    name: 'Estrada Rural do Pé do Morro (Sul)',
+    name: 'Estrada Rural do Pé da Serra (Sul)',
     points: [
       { x: -1430, z: 220 },
       { x: -1510, z: 365 },
@@ -2068,7 +2068,7 @@ const DIRT_ROADS: RawRoadDef[] = [
   },
   {
     id: 'estrada-terra-morro-oeste',
-    name: 'Estrada da Serra Alta (Morro Jerônimo)',
+    name: 'Estrada da Serra Alta (Serra do Jerônimo)',
     points: [
       { x: -1430, z: 220 },
       { x: -1545, z: 165 },
@@ -2096,7 +2096,7 @@ const DIRT_ROADS: RawRoadDef[] = [
   },
   {
     id: 'estrada-terra-morro-norte',
-    name: 'Estrada Rural do Morro Noroeste',
+    name: 'Estrada Rural da Serra Noroeste',
     points: [
       { x: -1305, z: -355 },
       { x: -1395, z: -515 },
@@ -2112,7 +2112,7 @@ const DIRT_ROADS: RawRoadDef[] = [
   },
   {
     id: 'estrada-terra-crista-norte',
-    name: 'Trilha da Crista do Morro Norte',
+    name: 'Trilha da Crista da Serra Norte',
     points: [
       { x: -1190, z: -785 },
       { x: -1210, z: -960 },
@@ -2249,7 +2249,7 @@ const DIRT_ROADS: RawRoadDef[] = [
   },
   {
     id: 'estrada-terra-morro-sul-ext',
-    name: 'Estrada Rural da Baixada do Morro',
+    name: 'Estrada Rural da Baixada da Serra',
     points: [
       { x: -1510, z: 365 },
       { x: -1585, z: 515 },
@@ -2643,7 +2643,7 @@ export function isInsideAutodromoComplex(x: number, z: number): boolean {
   return pointInPoly(x, z, AUTODROMO_COMPLEX_POLY);
 }
 
-// Background & Rural Foothill Mountain Range (Morro Jerônimo surrounding the West & NW rural zone)
+// Background & Rural Foothill Mountain Range (Serra do Jerônimo surrounding the West & NW rural zone)
 export function getTerrainHeightAt(x: number, z: number): number {
   let rawH = 0;
 
@@ -2799,7 +2799,7 @@ export const LANDMARKS: LandmarkPoint[] = [
   },
   {
     id: 'posto-rodovia-sul',
-    name: 'Posto Parada Real — Rodovia SE-100',
+    name: 'Posto Parada Real — Rodovia SE-200',
     kind: 'gas',
     structurePos: { x: -280, z: 568 }, // Clear off-road lot north of Acesso Aeroporto
     pos: { x: -275.1, z: 584.8 }, // External repair pad beside road apron, clear of asphalt
@@ -3293,7 +3293,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Médio',
     laps: 2,
     reward: 11200,
-    description: 'Alterne entre as ruas residenciais de São Jerônimo e os trechos rápidos da rodovia SE-065 na base da Serra.',
+    description: 'Alterne entre as ruas residenciais de São Jerônimo e os trechos rápidos da rodovia SE-200 na base da Serra.',
     closed: true,
     mapPos: { x: -940, z: -45 },
     opponents: ['norland-flor', 'volker-vertice', 'guara-nexus'],
@@ -3337,7 +3337,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Médio',
     laps: 2,
     reward: 11500,
-    description: 'Acelere pela reta norte da SE-100 e domine as curvas entre galpões logísticos e o centro comercial.',
+    description: 'Acelere pela reta norte da SE-200 e domine as curvas entre galpões logísticos e o centro comercial.',
     closed: true,
     mapPos: { x: -480, z: -830 },
     opponents: ['guara-vektor-rs', 'volker-cargo', 'norland-kabo'],
@@ -3406,7 +3406,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Fácil',
     laps: 2,
     reward: 10200,
-    description: 'Percorra a Praia do Sol, o cais histórico, a marina e o trecho costeiro da SE-100 sem rodeios.',
+    description: 'Percorra a Praia do Sol, o cais histórico, a marina e o trecho costeiro da SE-200 sem rodeios.',
     closed: true,
     mapPos: { x: 830, z: -710 },
     opponents: ['fiamma-polia', 'rivelle-lino', 'bellier-elan'],
@@ -3514,7 +3514,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Difícil',
     laps: 1,
     reward: 17500,
-    description: 'Do centro de Aramar pela orla da SE-100 até Praia do Sol e o distrito industrial de Imaculada.',
+    description: 'Do centro de Aramar pela orla da SE-200 até Praia do Sol e o distrito industrial de Imaculada.',
     closed: false,
     mapPos: { x: -120, z: 555 },
     opponents: ['fiamma-furia', 'guara-tempest', 'volker-sprint-gte'],
@@ -3543,7 +3543,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Difícil',
     laps: 1,
     reward: 18500,
-    description: 'De ponta a ponta no mapa: desça a Morro Jerônimo, atravesse Aramar e termine na Praia do Sol!',
+    description: 'De ponta a ponta no mapa: desça a Serra do Jerônimo, atravesse Aramar e termine na Praia do Sol!',
     closed: false,
     mapPos: { x: -1440, z: -45 },
     opponents: ['guara-tempest', 'austrino-cuguar', 'norland-axis'],
@@ -3590,13 +3590,13 @@ const RAW_RACES: RawRaceDef[] = [
   },
   {
     id: 'volta-costa-aramar',
-    name: 'Volta da Costa (SE-100)',
+    name: 'Volta da Costa (SE-200)',
     city: 'Circular Metropolitana',
     type: 'Circuito',
     difficulty: 'Difícil',
     laps: 1,
     reward: 22000,
-    description: 'A prova clássica: toda a rodovia circular SE-100 / SE-200 / SE-065 contornando as 4 cidades.',
+    description: 'A prova clássica: toda a rodovia circular SE-200 contornando as 4 cidades.',
     closed: true,
     mapPos: { x: 960, z: 375 },
     opponents: ['fiamma-furia', 'volker-sprint-gte', 'guara-tempest'],
@@ -3750,13 +3750,13 @@ const RAW_RACES: RawRaceDef[] = [
   },
   {
     id: 'subida-morro-oeste',
-    name: 'Rali da Zona Rural do Morro Jerônimo',
-    city: 'Morro Jerônimo',
+    name: 'Rali da Zona Rural da Serra do Jerônimo',
+    city: 'Serra do Jerônimo',
     type: 'Off-Road',
     difficulty: 'Médio',
     laps: 2,
     reward: 14500,
-    description: 'Circuito off-road pelos sítios, cercas e pela Capelinha da Serra Alta na zona rural do morro oeste.',
+    description: 'Circuito off-road pelos sítios, cercas e pela Capelinha da Serra Alta na zona rural da serra oeste.',
     closed: true,
     mapPos: { x: -1565, z: 10 },
     opponents: ['norland-flor', 'volker-crisolina', 'guara-brisa'],
@@ -3773,13 +3773,13 @@ const RAW_RACES: RawRaceDef[] = [
   },
   {
     id: 'circuito-crista-morro',
-    name: 'Desafio da Crista do Morro',
-    city: 'Morro Jerônimo → Imaculada',
+    name: 'Desafio da Crista da Serra',
+    city: 'Serra do Jerônimo → Imaculada',
     type: 'Off-Road',
     difficulty: 'Difícil',
     laps: 1,
     reward: 17800,
-    description: 'Estágio de rallye completo pela zona rural do morro, do pé da serra ao sul até a crista noroeste e as fazendas de Imaculada.',
+    description: 'Estágio de rallye completo pela zona rural da serra, do pé da serra ao sul até a crista noroeste e as fazendas de Imaculada.',
     closed: false,
     mapPos: { x: -1395, z: -515 },
     opponents: ['volker-monarca', 'norland-convoy', 'guara-astrikos'],
@@ -3839,7 +3839,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Fácil',
     laps: 1,
     reward: 11400,
-    description: 'Roteiro misto pelo Vale Sul de São Jerônimo, baixada do morro e várzea do aeroporto chegando aos bairros residenciais de Aramar Sul.',
+    description: 'Roteiro misto pelo Vale Sul de São Jerônimo, baixada da serra e várzea do aeroporto chegando aos bairros residenciais de Aramar Sul.',
     closed: false,
     mapPos: { x: -890, z: 320 },
     opponents: ['guara-brisa', 'fiamma-vitta', 'volker-crisolina'],
@@ -4010,7 +4010,7 @@ const RAW_RACES: RawRaceDef[] = [
     difficulty: 'Médio',
     laps: 2,
     reward: 10400,
-    description: 'Percorra o setor oeste recém-conectado da Barra dos Mangues, cruzando a SE-100 até o cais e a zona comercial.',
+    description: 'Percorra o setor oeste recém-conectado da Barra dos Mangues, cruzando a SE-200 até o cais e a zona comercial.',
     closed: true,
     mapPos: { x: 600, z: -395 },
     opponents: ['bellier-elan', 'norland-flor', 'volker-vertice'],
@@ -4253,13 +4253,13 @@ const RAW_RACES: RawRaceDef[] = [
   },
   {
     id: 'sprint-morro-costa-sw',
-    name: 'Baixada do Morro → Costa Sudoeste',
-    city: 'Morro Jerônimo → Costa Sudoeste',
+    name: 'Baixada da Serra → Costa Sudoeste',
+    city: 'Serra do Jerônimo → Costa Sudoeste',
     type: 'Ponto a Ponto',
     difficulty: 'Médio',
     laps: 1,
     reward: 11200,
-    description: 'Descida rápida pela Baixada do Morro cruzando a nova Ponte da Praia Sudoeste até a vila costeira.',
+    description: 'Descida rápida pela Baixada da Serra cruzando a nova Ponte da Praia Sudoeste até a vila costeira.',
     closed: false,
     mapPos: { x: -1360, z: 825 },
     opponents: ['guara-astrikos', 'fiamma-stello', 'volker-cargo'],

@@ -72,14 +72,14 @@ export const PORTAL_PLACEMENTS: PortalPlacement[] = [
   { cityId: 'sao-jeronimo', roadId: 'estrada-sj-imaculada', t: 0.16, enteringForward: false, exitRoute: 'IMACULADA' },
   { cityId: 'sao-jeronimo', roadId: 'acesso-sj-se065', t: 0.86, enteringForward: true, exitRoute: 'SE-065 · SERRA' },
 
-  // Imaculada das Pedras (central bridge from Aramar, west road from SJ, north/west SE-100 industrial)
+  // Imaculada das Pedras (central bridge from Aramar, west road from SJ, north/west SE-200 industrial)
   { cityId: 'imaculada', roadId: 'ponte-aramar-imaculada', t: 0.93, enteringForward: true, exitRoute: 'ARAMAR' },
   { cityId: 'imaculada', roadId: 'estrada-sj-imaculada', t: 0.84, enteringForward: true, exitRoute: 'SÃO JERÔNIMO' },
-  { cityId: 'imaculada', roadId: 'acesso-imaculada-norte', t: 0.45, enteringForward: false, exitRoute: 'SE-100 · NORTE' },
+  { cityId: 'imaculada', roadId: 'acesso-imaculada-norte', t: 0.45, enteringForward: false, exitRoute: 'SE-200 · NORTE' },
 
-  // Barra dos Mangues (Manguezal bridge from Aramar, west SE-100, east Praia do Sol)
+  // Barra dos Mangues (Manguezal bridge from Aramar, west SE-200, east Praia do Sol)
   { cityId: 'barra-mangues', roadId: 'ponte-aramar-barra', t: 0.92, enteringForward: true, exitRoute: 'ARAMAR' },
-  { cityId: 'barra-mangues', roadId: 'acesso-barra-oeste', t: 0.82, enteringForward: true, exitRoute: 'SE-100 · IMACULADA' },
+  { cityId: 'barra-mangues', roadId: 'acesso-barra-oeste', t: 0.82, enteringForward: true, exitRoute: 'SE-200 · IMACULADA' },
   { cityId: 'barra-mangues', roadId: 'acesso-barra-leste', t: 0.28, enteringForward: true, exitRoute: 'PRAIA DO SOL' },
 ];
 
@@ -610,7 +610,7 @@ export function buildRoadSignageAndPortals({
       travelDirX: -0.62,
       travelDirZ: -0.78,
       theme: 'highway',
-      header: 'SE-100 Leste',
+      header: 'SE-200 Leste',
       lines: [
         { arrow: '←', text: 'Aramar', dist: formatDistFrom(685, 595, aramar.center.x, aramar.center.z) },
         { arrow: '↑', text: 'Barra dos Mangues', dist: formatDistFrom(685, 595, barra.center.x, barra.center.z) },
@@ -676,7 +676,7 @@ export function buildRoadSignageAndPortals({
       header: 'SE-065 · Zona Rural',
       lines: [
         { arrow: '↑', text: 'Serra Alta', dist: '450 m' },
-        { arrow: '↖', text: 'Morro Jerônimo', dist: '1.0 km' },
+        { arrow: '↖', text: 'Serra do Jerônimo', dist: '1.0 km' },
       ],
     },
     {
@@ -723,7 +723,7 @@ export function buildRoadSignageAndPortals({
       travelDirX: -0.98,
       travelDirZ: 0.2,
       theme: 'highway',
-      header: 'Rodovia SE-100',
+      header: 'Rodovia SE-200',
       lines: [
         { arrow: '↑', text: 'Imaculada', dist: formatDistFrom(138, -862, imac.center.x, imac.center.z) },
         { arrow: '→', text: 'Sertão Norte', dist: '350 m' },
@@ -735,7 +735,7 @@ export function buildRoadSignageAndPortals({
       travelDirX: 0.85,
       travelDirZ: 0.52,
       theme: 'highway',
-      header: 'Rodovia SE-100',
+      header: 'Rodovia SE-200',
       lines: [
         { arrow: '↑', text: 'Imaculada das Pedras', dist: formatDistFrom(-855, -875, imac.center.x, imac.center.z) },
         { arrow: '→', text: 'São Jerônimo', dist: formatDistFrom(-855, -875, sj.center.x, sj.center.z) },
@@ -766,7 +766,7 @@ export function buildRoadSignageAndPortals({
       ],
     },
 
-    // Barra dos Mangues -> bridge south, SE-100 west, Praia do Sol east
+    // Barra dos Mangues -> bridge south, SE-200 west, Praia do Sol east
     {
       x: 805,
       z: -275,
@@ -785,7 +785,7 @@ export function buildRoadSignageAndPortals({
       travelDirX: -0.92,
       travelDirZ: -0.39,
       theme: 'highway',
-      header: 'Rodovia SE-100',
+      header: 'Rodovia SE-200',
       lines: [
         { arrow: '↑', text: 'Imaculada', dist: formatDistFrom(580, -628, imac.center.x, imac.center.z) },
         { arrow: '↗', text: 'Delta Norte', dist: '400 m' },
@@ -823,7 +823,7 @@ export function buildRoadSignageAndPortals({
       travelDirX: 0.95,
       travelDirZ: 0.3,
       theme: 'tourist',
-      header: 'Morro Jerônimo',
+      header: 'Serra do Jerônimo',
       lines: [
         { arrow: '↑', text: 'Sertão Norte', dist: '900 m' },
         { arrow: '→', text: 'São Jerônimo', dist: formatDistFrom(-1015, -985, sj.center.x, sj.center.z) },

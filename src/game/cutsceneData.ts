@@ -21,7 +21,7 @@ export const INTRO_CUTSCENE_CHAPTERS: CutsceneChapter[] = [
     tag: '01 · A Cidade',
     title: 'Aramar · Orla & Centro',
     subtitle: 'Metrópole Costeira & Porto Histórico',
-    description: 'Avenidas iluminadas, arranha-céus na orla, oficina modular e a rodovia circular SE-100.',
+    description: 'Avenidas iluminadas, arranha-céus na orla, oficina modular e a rodovia circular SE-200.',
     duration: 4.8,
     camStart: [480, 36, 690],
     camEnd: [130, 20, 560],

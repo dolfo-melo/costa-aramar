@@ -119,7 +119,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   }
   const asphaltPlain = finalizeTexture(apc, maxAniso, 2, 2);
 
-  // 2. Highway (SE-100 / SE-200 — weathered sun-lit expressway tarmac)
+  // 2. Highway (SE-200 — weathered sun-lit expressway tarmac)
   const [hc, hctx] = makeCanvas(512, 512);
   hctx.fillStyle = '#282b30';
   hctx.fillRect(0, 0, 512, 512);

@@ -877,7 +877,7 @@ export function buildCostaDeAramarWorld(
     }
   }
 
-  // Highway Jersey Barriers along circular SE-100 / SE-200 / SE-065 (wide gaps at all junctions & bridges)
+  // Highway Jersey Barriers along circular SE-200 (wide gaps at all junctions & bridges)
   const hwRoad = ROAD_NETWORK.find((r) => r.id === 'rodovia-circular')!;
   const hwPts = hwRoad.smoothPoints;
   const hwNormals = computePolylineNormals(hwPts, true);
