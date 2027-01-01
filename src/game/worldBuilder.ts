@@ -1,3 +1,5 @@
+import { surfaceNoise } from './surfaceTextures';
+import { buildBarraCoast } from './coastalDevelopment';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { generateProceduralCity, makeCircleCollider, makeObbCollider, type ColliderBox } from './proceduralCity';
@@ -237,11 +239,8 @@ export function buildCostaDeAramarWorld(
     posAttr.setY(i, y);
 
     // Zero-cost procedural biome vertex tinting (olive hills, dry golden pasture, warm sandy verge)
-    const patch =
-      0.5 +
-      0.28 * Math.sin(x * 0.0048 + z * 0.0036) +
-      0.22 * Math.cos(x * 0.011 - z * 0.0092 + 1.4);
-    const fine = 0.5 + 0.5 * Math.sin(x * 0.031 + z * 0.027);
+    const patch = surfaceNoise(x/4400+.5,z/3400+.5,12,10,111);
+    const fine = surfaceNoise(x/4400+.5,z/3400+.5,39,32,112);
     if (water) {
       vColor.setRGB(0.28, 0.31, 0.24);
     } else if ((z > 980 && x > -1450 && x < -320) || getSurfaceAt(x, z) === 'sand') {
@@ -250,17 +249,17 @@ export function buildCostaDeAramarWorld(
     } else if (y > 8) {
       // Elevated hills: deeper olive-green mottled with golden-brown rock/dry grass
       const dry = Math.max(0, Math.min(1, patch * 0.72 + fine * 0.28));
-      vColor.setRGB(0.46 + dry * 0.19, 0.51 + dry * 0.09, 0.29 + dry * 0.04);
+      vColor.setRGB(0.65 + dry * 0.21, 0.70 + dry * 0.12, 0.55 + dry * 0.12);
     } else if (roadDist < 24 && !zone) {
       // Sun-baked dusty ochre road shoulders along rural tracks
       vColor.setRGB(0.68, 0.6, 0.39);
     } else if (zone) {
       // Urban lots: muted earthy olive-slate so yards feel natural
-      vColor.setRGB(0.48, 0.52, 0.35);
+      vColor.setRGB(0.74, 0.78, 0.61);
     } else {
       // Rural pastures: natural olive-green blended with golden-ochre patches
       const dry = Math.max(0, Math.min(1, patch * 0.8 + fine * 0.2));
-      vColor.setRGB(0.38 + dry * 0.24, 0.47 + dry * 0.13, 0.23 + dry * 0.10);
+      vColor.setRGB(0.62 + dry * 0.24, 0.74 + dry * 0.16, 0.53 + dry * 0.17);
     }
     terrainColors[i * 3] = vColor.r;
     terrainColors[i * 3 + 1] = vColor.g;
@@ -576,7 +575,7 @@ export function buildCostaDeAramarWorld(
     ),
     racetrack: track(
       new THREE.MeshStandardMaterial({
-        color: 0x262d38,
+        color: 0xd0d2d6,
         map: textures.asphaltPlain,
         ...(isMobile ? {} : { bumpMap: textures.asphaltBump, bumpScale: 0.02, roughnessMap: textures.asphaltRoughness }),
         roughness: 0.68,
@@ -612,8 +611,8 @@ export function buildCostaDeAramarWorld(
     ),
   };
 
-  const concretePadMat = track(new THREE.MeshStandardMaterial({ color: 0x3f4652, roughness: 0.88, metalness: 0.04 }));
-  const concreteLightMat = track(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.82, metalness: 0.08 }));
+  const concretePadMat = track(new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0x777b81, roughness: 0.88, metalness: 0.04 }));
+  const concreteLightMat = track(new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0xb0b3b7, roughness: 0.82, metalness: 0.08 }));
   const cableMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.3 }));
   const beaconMat = track(
     new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 2.0 })
@@ -1315,9 +1314,9 @@ export function buildCostaDeAramarWorld(
     const cCylGeo = track(new THREE.CylinderGeometry(1, 1, 1, 18));
 
     const yardMat = track(new THREE.MeshStandardMaterial({ map: textures.dirtPlain, roughness: 0.96 }));
-    const wallMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }));
+    const wallMat = track(new THREE.MeshStandardMaterial({ map: textures.plaster, color: 0xffffff, roughness: 0.88 }));
     const roofMat = track(new THREE.MeshStandardMaterial({ map: textures.roofTerracotta, roughness: 0.82 }));
-    const timberMat = track(new THREE.MeshStandardMaterial({ color: 0x5a3820, roughness: 0.88 }));
+    const timberMat = track(new THREE.MeshStandardMaterial({ map: textures.bark, color: 0x8d6b4c, roughness: 0.88 }));
     const siloMetalMat = track(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.42, metalness: 0.55 }));
     const hayMat = track(new THREE.MeshStandardMaterial({ color: 0xd9a74a, roughness: 0.94 }));
     const goldCrossMat = track(new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.55, roughness: 0.3 }));
@@ -1565,6 +1564,8 @@ export function buildCostaDeAramarWorld(
     }
   }
 
+  const isCoastalPropArea = buildBarraCoast(worldGroup, colliders, track, lowDetail, textures);
+
   // ==================== 6. INSTANCED TREES, BOULDERS & MORRO FORESTS ====================
   const regularTrees: Array<{ x: number; y: number; z: number; s: number }> = [];
   const palmTrees: Array<{ x: number; y: number; z: number; s: number }> = [];
@@ -1574,8 +1575,10 @@ export function buildCostaDeAramarWorld(
     return x - Math.floor(x);
   };
 
+  const infillLots = worldGroup.userData.aramarInfillLots as Array<{x:number; z:number; w:number; d:number}>;
   const isClearForTree = (tx: number, tz: number, minRoadDist = 11.5): boolean => {
-    if (isWaterAt(tx, tz) || getZoneAt(tx, tz) || isInsideAutodromoComplex(tx, tz)) return false;
+    if (infillLots.some(l=>Math.abs(l.x-tx)<l.w/2+6&&Math.abs(l.z-tz)<l.d/2+6)) return false;
+    if (isCoastalPropArea(tx, tz) || isWaterAt(tx, tz) || getZoneAt(tx, tz) || isInsideAutodromoComplex(tx, tz)) return false;
     if (getClosestRoadDistance(tx, tz) < minRoadDist) return false;
     for (let k = 0; k < RURAL_HOMESTEADS.length; k++) {
       if (Math.hypot(tx - RURAL_HOMESTEADS[k].x, tz - RURAL_HOMESTEADS[k].z) < 11.0) return false;
@@ -1670,7 +1673,7 @@ export function buildCostaDeAramarWorld(
     }
     rPos.needsUpdate = true;
     rockGeo.computeVertexNormals();
-    const rockMat = track(new THREE.MeshStandardMaterial({ color: 0xa8a098, roughness: 0.92, metalness: 0.03 }));
+    const rockMat = track(new THREE.MeshStandardMaterial({ map: textures.stone, color: 0xd5cfc7, roughness: 0.92, metalness: 0.03 }));
     const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, morroRocks.length);
     const rObj = new THREE.Object3D();
     const rCol = new THREE.Color();
@@ -1871,7 +1874,7 @@ export function buildCostaDeAramarWorld(
   ];
   const trunkGeo = track(new THREE.LatheGeometry(trunkProfile, 10));
   trunkGeo.computeVertexNormals();
-  const trunkMat = track(new THREE.MeshStandardMaterial({ color: 0x6b4f35, roughness: 0.92 }));
+  const trunkMat = track(new THREE.MeshStandardMaterial({ map: textures.bark, color: 0xa08062, roughness: 0.92 }));
 
   // Smooth 4-lobe organic foliage canopy (replaces faceted Dodecahedron!)
   const lobe1 = new THREE.IcosahedronGeometry(2.85, 2);
@@ -1887,7 +1890,7 @@ export function buildCostaDeAramarWorld(
   lobe3.dispose();
   lobe4.dispose();
   crownGeo.computeVertexNormals();
-  const crownMat = track(new THREE.MeshStandardMaterial({ color: 0x667346, roughness: 0.88 }));
+  const crownMat = track(new THREE.MeshStandardMaterial({ map: textures.foliage, color: 0x8d9b70, roughness: 0.88 }));
 
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();

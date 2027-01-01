@@ -1,5 +1,6 @@
 import { headlightProjectionAlpha } from './headlightProjection';
 import * as THREE from 'three';
+import { renderSurfacePixels, textureHash, type SurfaceKind, type TextureSize } from './surfaceTextures';
 
 export interface ProceduralTextureSet {
   asphalt: THREE.CanvasTexture;
@@ -30,6 +31,13 @@ export interface ProceduralTextureSet {
   waterNormal: THREE.CanvasTexture;
   headlightGlow: THREE.CanvasTexture;
   neonUnderglow: THREE.CanvasTexture;
+  plaster: THREE.CanvasTexture;
+  metal: THREE.CanvasTexture;
+  bark: THREE.CanvasTexture;
+  foliage: THREE.CanvasTexture;
+  stone: THREE.CanvasTexture;
+  concrete: THREE.CanvasTexture;
+  grassYard: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -52,6 +60,8 @@ function finalizeTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.anisotropy = Math.min(16, maxAniso);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   if (wrap) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -61,229 +71,95 @@ function finalizeTexture(
   return tex;
 }
 
-export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotropyLimit = 16): ProceduralTextureSet {
+export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotropyLimit = 16, size: TextureSize = 512): ProceduralTextureSet {
   const maxAniso = Math.min(anisotropyLimit, renderer.capabilities.getMaxAnisotropy());
-
-  // 1. Asphalt (urban avenues — warm sun-weathered charcoal tarmac with subtle tire wear)
-  const [ac, actx] = makeCanvas(512, 512);
-  actx.fillStyle = '#2d3035';
-  actx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 14000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 34 + Math.floor(Math.random() * 34);
-    const warm = Math.floor(Math.random() * 5);
-    actx.fillStyle = `rgb(${v + warm},${v + 2},${v + 2})`;
-    actx.fillRect(x, y, 2, 2);
-  }
-  // Subtle worn aggregate patches & faded oil/tire tracks
-  actx.fillStyle = 'rgba(20,21,24,0.28)';
-  actx.fillRect(94, 0, 72, 512);
-  actx.fillRect(346, 0, 72, 512);
-  actx.fillStyle = 'rgba(130,122,108,0.14)';
-  actx.fillRect(0, 0, 26, 512);
-  actx.fillRect(486, 0, 26, 512);
-  // Subtle fine tar crack lines
-  actx.strokeStyle = 'rgba(16,17,20,0.32)';
-  actx.lineWidth = 1.5;
-  for (let c = 0; c < 4; c++) {
-    let cx = 60 + Math.random() * 392;
-    let cy = Math.random() * 512;
-    actx.beginPath();
-    actx.moveTo(cx, cy);
-    for (let s = 0; s < 6; s++) {
-      cx += (Math.random() - 0.5) * 18;
-      cy += 16 + Math.random() * 24;
-      actx.lineTo(cx, cy);
+  // Preserve legacy facade/road UV layout while rasterizing at a square resolution.
+  const worldCanvas = (w = 512, h = w, kind?: SurfaceKind, seed = 73): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+    const [canvas, ctx] = makeCanvas(size, size);
+    if (kind) {
+      const img = ctx.createImageData(size, size);
+      img.data.set(renderSurfacePixels(kind, size, seed));
+      ctx.putImageData(img, 0, 0);
     }
-    actx.stroke();
-  }
-  actx.fillStyle = 'rgba(235,232,224,0.88)';
-  actx.fillRect(14, 0, 10, 512);
-  actx.fillRect(488, 0, 10, 512);
-  actx.fillStyle = '#e5a93c';
-  for (let y = 0; y < 512; y += 96) {
-    actx.fillRect(250, y + 12, 12, 58);
-  }
-  const asphalt = finalizeTexture(ac, maxAniso, 1, 1);
-
-  // 1b. Plain borderless asphalt (for seamless intersections / entroncamentos)
-  const [apc, apctx] = makeCanvas(256, 256);
-  apctx.fillStyle = '#2d3035';
-  apctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 5500; i++) {
-    const v = 34 + Math.floor(Math.random() * 34);
-    const warm = Math.floor(Math.random() * 5);
-    apctx.fillStyle = `rgb(${v + warm},${v + 2},${v + 2})`;
-    apctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  const asphaltPlain = finalizeTexture(apc, maxAniso, 2, 2);
-
-  // 2. Highway (SE-200 — weathered sun-lit expressway tarmac)
-  const [hc, hctx] = makeCanvas(512, 512);
-  hctx.fillStyle = '#282b30';
-  hctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 15000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 30 + Math.floor(Math.random() * 32);
-    const warm = Math.floor(Math.random() * 4);
-    hctx.fillStyle = `rgb(${v + warm},${v + 2},${v + 3})`;
-    hctx.fillRect(x, y, 2, 2);
-  }
-  hctx.fillStyle = 'rgba(18,19,22,0.28)';
-  hctx.fillRect(72, 0, 56, 512);
-  hctx.fillRect(168, 0, 56, 512);
-  hctx.fillRect(288, 0, 56, 512);
-  hctx.fillRect(384, 0, 56, 512);
-  // Subtle dusty shoulder edges
-  hctx.fillStyle = 'rgba(138,124,98,0.18)';
-  hctx.fillRect(0, 0, 18, 512);
-  hctx.fillRect(494, 0, 18, 512);
-  hctx.fillStyle = 'rgba(241,238,230,0.9)';
-  hctx.fillRect(18, 0, 12, 512);
-  hctx.fillRect(482, 0, 12, 512);
-  hctx.fillStyle = '#e5a93c';
-  hctx.fillRect(244, 0, 8, 512);
-  hctx.fillRect(260, 0, 8, 512);
-  hctx.fillStyle = 'rgba(241,238,230,0.78)';
-  for (let y = 0; y < 512; y += 128) {
-    hctx.fillRect(132, y + 18, 6, 62);
-    hctx.fillRect(374, y + 18, 6, 62);
-  }
-  const highway = finalizeTexture(hc, maxAniso, 1, 1);
-
-  // 3. Cobblestone (São Jerônimo warm sandstone/granite historic center pavers)
-  const [cc, cctx] = makeCanvas(512, 512);
-  cctx.fillStyle = '#4e453b';
-  cctx.fillRect(0, 0, 512, 512);
-  const rows = 16;
-  const cols = 10;
-  const rh = 512 / rows;
-  const cw = 512 / cols;
-  for (let r = 0; r < rows; r++) {
-    const off = (r % 2) * (cw * 0.5);
-    for (let c = -1; c <= cols; c++) {
-      const shade = 104 + Math.floor(Math.random() * 40);
-      const warm = 12 + Math.floor(Math.random() * 14);
-      cctx.fillStyle = `rgb(${shade + warm},${shade + 6},${shade - 8})`;
-      cctx.fillRect(c * cw + off + 2.5, r * rh + 2.5, cw - 5, rh - 5);
-      cctx.fillStyle = 'rgba(255,244,224,0.12)';
-      cctx.fillRect(c * cw + off + 3, r * rh + 3, cw - 6, 4);
+    ctx.scale(size / w, size / h);
+    return [canvas, ctx];
+  };
+  const copy = (source: HTMLCanvasElement, logical = 512): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+    const [canvas, ctx] = makeCanvas(size, size);
+    ctx.drawImage(source, 0, 0);
+    ctx.scale(size / logical, size / logical);
+    return [canvas, ctx];
+  };
+  const baked = (kind: SurfaceKind, rx = 1, ry = rx, isColor = true) =>
+    finalizeTexture(worldCanvas(512, 512, kind)[0], maxAniso, rx, ry, true, isColor);
+  const fadeTrack = (ctx: CanvasRenderingContext2D, center: number, width: number, opacity: number) => {
+    const gradient = ctx.createLinearGradient(center-width/2,0,center+width/2,0);
+    gradient.addColorStop(0, 'rgba(25,24,23,0)');
+    gradient.addColorStop(.5, 'rgba(25,24,23,'+opacity+')');
+    gradient.addColorStop(1, 'rgba(25,24,23,0)');
+    ctx.fillStyle=gradient; ctx.fillRect(center-width/2,0,width,512);
+  };
+  const stripe = (ctx: CanvasRenderingContext2D,x:number,y:number,w:number,h:number,color:string) => {
+    ctx.fillStyle=color; ctx.fillRect(x,y,w,h);
+    // Fine worn paint flecks, which remain consistent in both texture profiles.
+    ctx.fillStyle='rgba(55,53,50,.18)';
+    for(let i=0;i<Math.ceil(h/3);i++) {
+      const px=x+textureHash(i,Math.floor(x+y),20)*w;
+      const py=y+textureHash(i,Math.floor(x+y),31)*h;
+      ctx.fillRect(px,py,Math.min(1.4,x+w-px),Math.min(1.1,y+h-py));
     }
+  };
+  const [apc] = worldCanvas(512,512,'asphalt');
+  const asphaltPlain = finalizeTexture(apc,maxAniso,2,2);
+  const [ac,actx] = copy(apc);
+  [130,382].forEach(x=>fadeTrack(actx,x,105,.23));
+  stripe(actx,14,0,10,512,'#d9d8cd');
+  stripe(actx,488,0,10,512,'#d9d8cd');
+  for(let y=0;y<512;y+=128) stripe(actx,250,y+12,12,74,'#d9aa45');
+  const asphalt=finalizeTexture(ac,maxAniso);
+  const [hc,hctx] = copy(apc);
+  [78,193,319,434].forEach(x=>fadeTrack(hctx,x,70,.21));
+  stripe(hctx,18,0,12,512,'#e3e2d8');
+  stripe(hctx,482,0,12,512,'#e3e2d8');
+  stripe(hctx,244,0,8,512,'#d9aa45'); stripe(hctx,260,0,8,512,'#d9aa45');
+  for(let y=0;y<512;y+=128) {
+    stripe(hctx,132,y+18,6,62,'#dfdfd7');
+    stripe(hctx,374,y+18,6,62,'#dfdfd7');
   }
-  const cobblePlain = finalizeTexture(cc, maxAniso, 2, 2);
-  cctx.fillStyle = 'rgba(232,216,184,0.42)';
-  cctx.fillRect(16, 0, 8, 512);
-  cctx.fillRect(488, 0, 8, 512);
-  const cobble = finalizeTexture(cc, maxAniso, 1, 1);
+  const highway=finalizeTexture(hc,maxAniso);
+  const [cp] = worldCanvas(512,512,'cobble');
+  const cobblePlain = finalizeTexture(cp,maxAniso,2,2);
+  const [cc,cctx] = copy(cp);
+  stripe(cctx,16,0,8,512,'rgba(230,220,198,.46)');
+  stripe(cctx,488,0,8,512,'rgba(230,220,198,.46)');
+  const cobble = finalizeTexture(cc,maxAniso);
+  const [rc,rctx] = copy(apc);
+  fadeTrack(rctx,256,115,.24);
+  stripe(rctx,20,0,14,512,'#f0f0e8'); stripe(rctx,478,0,14,512,'#f0f0e8');
+  for(let y=0;y<512;y+=128) stripe(rctx,246,y+20,20,74,'#f0f0e8');
+  const runway=finalizeTexture(rc,maxAniso);
+  const [dp]=worldCanvas(512,512,'dirt');
+  const dirtPlain=finalizeTexture(dp,maxAniso,2,2);
+  const [dc,dctx]=copy(dp);
+  [148,364].forEach(x=>fadeTrack(dctx,x,116,.26));
+  const verge=dctx.createLinearGradient(0,0,512,0);
+  verge.addColorStop(0,'rgba(94,116,62,.65)'); verge.addColorStop(.13,'rgba(94,116,62,0)');
+  verge.addColorStop(.87,'rgba(94,116,62,0)'); verge.addColorStop(1,'rgba(94,116,62,.65)');
+  dctx.fillStyle=verge; dctx.fillRect(0,0,512,512);
+  const dirt=finalizeTexture(dc,maxAniso);
+  const grass=baked('grass',220,170);
+  // Same source (no duplicated image), independent UV scale for garden plots.
+  const grassYard=grass.clone(); grassYard.repeat.set(3,3);
+  const sand=baked('sand',46,46);
+  const plaster=baked('plaster');
+  const metal=baked('metal');
+  const bark=baked('bark');
+  const foliage=baked('foliage');
+  const stone=baked('stone');
+  const concrete=baked('concrete');
 
-  // 4. Airport Runway (Drag strip)
-  const [rc, rctx] = makeCanvas(512, 512);
-  rctx.fillStyle = '#20242b';
-  rctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 8000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const v = 25 + Math.floor(Math.random() * 28);
-    rctx.fillStyle = `rgb(${v},${v},${v + 2})`;
-    rctx.fillRect(x, y, 2, 2);
-  }
-  rctx.fillStyle = '#f8fafc';
-  rctx.fillRect(20, 0, 14, 512);
-  rctx.fillRect(478, 0, 14, 512);
-  for (let y = 0; y < 512; y += 128) {
-    rctx.fillRect(246, y + 20, 20, 74);
-  }
-  const runway = finalizeTexture(rc, maxAniso, 1, 1);
-
-  // 4b. Woodland Packed-Earth / Terracotta Dirt Road (wheel ruts + gravel + grassy shoulders)
-  const [dc, dctx] = makeCanvas(512, 512);
-  dctx.fillStyle = '#7c5134';
-  dctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 14000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const delta = Math.floor(Math.random() * 34) - 17;
-    dctx.fillStyle = `rgb(${124 + delta},${81 + Math.floor(delta * 0.72)},${52 + Math.floor(delta * 0.55)})`;
-    dctx.fillRect(x, y, 3, 3);
-  }
-  const dirtPlain = finalizeTexture(dc, maxAniso, 2, 2);
-
-  // Subtle grassy-earth verge blend on outer edges & darker compacted tire ruts
-  const vergeL = dctx.createLinearGradient(0, 0, 54, 0);
-  vergeL.addColorStop(0, 'rgba(62, 92, 46, 0.85)');
-  vergeL.addColorStop(1, 'rgba(124, 81, 52, 0)');
-  dctx.fillStyle = vergeL;
-  dctx.fillRect(0, 0, 54, 512);
-  const vergeR = dctx.createLinearGradient(458, 0, 512, 0);
-  vergeR.addColorStop(0, 'rgba(124, 81, 52, 0)');
-  vergeR.addColorStop(1, 'rgba(62, 92, 46, 0.85)');
-  dctx.fillStyle = vergeR;
-  dctx.fillRect(458, 0, 54, 512);
-  dctx.fillStyle = 'rgba(72, 42, 24, 0.42)';
-  dctx.fillRect(118, 0, 62, 512);
-  dctx.fillRect(332, 0, 62, 512);
-  dctx.fillStyle = 'rgba(166, 122, 86, 0.25)';
-  dctx.fillRect(228, 0, 56, 512);
-  for (let i = 0; i < 650; i++) {
-    const px = 48 + Math.random() * 416;
-    const py = Math.random() * 512;
-    const shade = 135 + Math.floor(Math.random() * 45);
-    dctx.fillStyle = `rgba(${shade},${shade - 20},${shade - 38},0.45)`;
-    dctx.fillRect(px, py, 3, 2);
-  }
-  const dirt = finalizeTexture(dc, maxAniso, 1, 1);
-
-  // 5. Natural Olive-Meadow Grass (neutral-bright so terrain vertexColors blend biomes organically)
-  const [gc, gctx] = makeCanvas(512, 512);
-  gctx.fillStyle = '#8b9467';
-  gctx.fillRect(0, 0, 512, 512);
-  // Soft organic dry-earth & lush-meadow blotches
-  for (let i = 0; i < 65; i++) {
-    const px = Math.random() * 512;
-    const py = Math.random() * 512;
-    const rad = 22 + Math.random() * 54;
-    const dry = Math.random() > 0.45;
-    const gradPatch = gctx.createRadialGradient(px, py, 2, px, py, rad);
-    gradPatch.addColorStop(0, dry ? 'rgba(166,142,96,0.28)' : 'rgba(92,118,62,0.3)');
-    gradPatch.addColorStop(1, 'rgba(120,128,84,0)');
-    gctx.fillStyle = gradPatch;
-    gctx.beginPath();
-    gctx.arc(px, py, rad, 0, Math.PI * 2);
-    gctx.fill();
-  }
-  // Fine grass blade & soil speckle detail
-  for (let i = 0; i < 22000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const dry = Math.random() > 0.72;
-    if (dry) {
-      const r = 138 + Math.floor(Math.random() * 44);
-      const g = 122 + Math.floor(Math.random() * 36);
-      const b = 78 + Math.floor(Math.random() * 26);
-      gctx.fillStyle = `rgb(${r},${g},${b})`;
-    } else {
-      const g = 114 + Math.floor(Math.random() * 58);
-      const r = 88 + Math.floor(Math.random() * 46);
-      const b = 56 + Math.floor(Math.random() * 32);
-      gctx.fillStyle = `rgb(${r},${g},${b})`;
-    }
-    gctx.fillRect(x, y, 2, 3);
-  }
-  const grass = finalizeTexture(gc, maxAniso, 36, 28);
-
-  // 6. Warm Golden Coastal Sand
-  const [sc, sctx] = makeCanvas(256, 256);
-  sctx.fillStyle = '#d9be90';
-  sctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 5500; i++) {
-    const v = Math.floor(Math.random() * 30) - 15;
-    sctx.fillStyle = `rgb(${217 + v},${190 + v},${144 + Math.floor(v * 0.85)})`;
-    sctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  const sand = finalizeTexture(sc, maxAniso, 14, 14);
-
+  let randomIndex=0;
+  const random=()=>textureHash(randomIndex++,79,37);
   // 7. Radial Contact Shadow (for cars)
   const [shc, shctx] = makeCanvas(256, 256);
   const grad = shctx.createRadialGradient(128, 128, 18, 128, 128, 118);
@@ -295,15 +171,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   const contactShadow = finalizeTexture(shc, maxAniso, 1, 1, false);
 
   // 8. Modern Coastal Concrete & Balcony Apartment Facade (realistic Aramar mid/high-rise)
-  const [fc1, fctx1] = makeCanvas(256, 512);
-  fctx1.fillStyle = '#dedbd0';
-  fctx1.fillRect(0, 0, 256, 512);
-  // Subtle stucco/concrete grain
-  for (let i = 0; i < 3200; i++) {
-    const v = 188 + Math.floor(Math.random() * 28);
-    fctx1.fillStyle = `rgba(${v},${v - 4},${v - 10},0.22)`;
-    fctx1.fillRect(Math.random() * 256, Math.random() * 512, 2, 2);
-  }
+  const [fc1, fctx1] = worldCanvas(256, 512, 'plaster', 91);
   for (let y = 0; y < 512; y += 32) {
     // Slab ledge & soft shadow band under balcony
     fctx1.fillStyle = '#c4c6c2';
@@ -311,8 +179,14 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
     fctx1.fillStyle = 'rgba(40,42,48,0.28)';
     fctx1.fillRect(0, y + 5, 256, 3);
     for (let x = 14; x < 242; x += 38) {
-      const r = Math.random();
-      fctx1.fillStyle = r > 0.82 ? '#9daab0' : r > 0.42 ? '#627b8a' : '#384c5a';
+      const r = random();
+      const glass = fctx1.createLinearGradient(0,y+8,0,y+27);
+      glass.addColorStop(0, r > .64 ? '#98adb4' : '#687f88');
+      glass.addColorStop(.45, r > .64 ? '#557482' : '#354d5b');
+      glass.addColorStop(1, '#26333a');
+      fctx1.fillStyle = '#777b78';
+      fctx1.fillRect(x - 3, y + 7, 32, 22);
+      fctx1.fillStyle = glass;
       fctx1.fillRect(x - 1, y + 8, 28, 19);
       fctx1.strokeStyle = 'rgba(237,233,219,0.85)';
       fctx1.lineWidth = 1; fctx1.strokeRect(x - 1, y + 8, 28, 19);
@@ -324,12 +198,15 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
       // Subtle balcony railing bar
       fctx1.fillStyle = 'rgba(235,232,226,0.65)';
       fctx1.fillRect(x - 2, y + 23, 30, 2);
+      fctx1.fillStyle = '#e6e2d8';
+      fctx1.fillRect(x - 3, y+28, 32, 2);
+      for(let rail=x;rail<x+27;rail+=8) fctx1.fillRect(rail,y+24,.9,4);
     }
   }
   const facadeModern = finalizeTexture(fc1, maxAniso, 1, 1);
 
   // 8b. Modern Apartment Night Emissive Window Mask (selective warm & cool lit apartments)
-  const [fc1e, fctx1e] = makeCanvas(256, 512);
+  const [fc1e, fctx1e] = worldCanvas(256, 512);
   fctx1e.fillStyle = '#000000';
   fctx1e.fillRect(0, 0, 256, 512);
   for (let y = 0; y < 512; y += 32) {
@@ -347,22 +224,19 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   const facadeModernEmissive = finalizeTexture(fc1e, maxAniso, 1, 1);
 
   // 9. Architectural Steel-Blue Curtain-Wall Glass Tower (sunset reflections + warm office glow)
-  const [fgc, fgctx] = makeCanvas(256, 512);
+  const [fgc, fgctx] = worldCanvas(256, 512);
   fgctx.fillStyle = '#2d4858';
   fgctx.fillRect(0, 0, 256, 512);
   for (let y = 0; y < 512; y += 24) {
     fgctx.fillStyle = '#0f2030';
     fgctx.fillRect(0, y, 256, 3);
     for (let x = 0; x < 256; x += 24) {
-      const glow = Math.random();
-      fgctx.fillStyle =
-        glow > 0.87
-          ? '#9eb0b4'
-          : glow > 0.74
-          ? '#6e9ba9'
-          : glow > 0.36
-          ? '#3a6479'
-          : '#294655';
+      const glow = random();
+      const pane=fgctx.createLinearGradient(x+2,y+4,x+22,y+22);
+      pane.addColorStop(0,glow>.76?'#9aaeb9':'#7597a6');
+      pane.addColorStop(.45,glow>.76?'#5b8095':'#3c647b');
+      pane.addColorStop(1,'#244655');
+      fgctx.fillStyle=pane;
       fgctx.fillRect(x + 2, y + 4, 20, 18);
       // Subtle sunset horizon reflection diagonal sheen
       fgctx.fillStyle = 'rgba(245,190,142,0.16)';
@@ -374,7 +248,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   const facadeGlass = finalizeTexture(fgc, maxAniso, 1, 1);
 
   // 9b. Glass Tower Night Emissive Window Mask (2000s skyline cyber-cyan, warm office & faint violet accents)
-  const [fgce, fgctxe] = makeCanvas(256, 512);
+  const [fgce, fgctxe] = worldCanvas(256, 512);
   fgctxe.fillStyle = '#000000';
   fgctxe.fillRect(0, 0, 256, 512);
   for (let y = 0; y < 512; y += 24) {
@@ -399,14 +273,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   const facadeGlassEmissive = finalizeTexture(fgce, maxAniso, 1, 1);
 
   // 10. Colonial Facade (São Jerônimo sun-baked plaster with wood shutters & stone pilasters)
-  const [fc2, fctx2] = makeCanvas(256, 256);
-  fctx2.fillStyle = '#eee4d4';
-  fctx2.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 3600; i++) {
-    const shade = Math.random() > 0.5 ? 'rgba(130,96,62,0.08)' : 'rgba(255,248,236,0.08)';
-    fctx2.fillStyle = shade;
-    fctx2.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
-  }
+  const [fc2, fctx2] = worldCanvas(256,256,'plaster',193);
   // Subtle lower damp weathering & cornice band
   const plinth = fctx2.createLinearGradient(0, 210, 0, 256);
   plinth.addColorStop(0, 'rgba(90,72,56,0)');
@@ -426,8 +293,10 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
     fctx2.fillStyle = '#5f6b5a';
     fctx2.fillRect(x - 7, 42, 6, 62);
     fctx2.fillRect(x + 35, 42, 6, 62);
-    fctx2.fillStyle = '#e7d0a3';
+    fctx2.fillStyle = '#7f8580';
     fctx2.fillRect(x + 4, 46, 26, 54);
+    fctx2.fillStyle = 'rgba(225,218,195,.32)';
+    for(let slat=50;slat<100;slat+=5) fctx2.fillRect(x+5,slat,24,1.4);
     fctx2.fillStyle = '#4e392a';
     fctx2.fillRect(x + 16, 46, 2, 54);
     fctx2.fillRect(x + 4, 72, 26, 2);
@@ -442,16 +311,14 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   const facadeColonial = finalizeTexture(fc2, maxAniso, 1, 1);
 
   // 11. Industrial Warehouse Facade (Imaculada das Pedras)
-  const [fc3, fctx3] = makeCanvas(256, 256);
-  fctx3.fillStyle = '#6c6862';
-  fctx3.fillRect(0, 0, 256, 256);
-  for (let x = 0; x < 256; x += 8) {
-    fctx3.fillStyle = x % 16 === 0 ? 'rgba(255,244,228,0.06)' : 'rgba(0,0,0,0.1)';
-    fctx3.fillRect(x, 0, 4, 256);
-  }
+  const [fc3, fctx3] = worldCanvas(256,256,'metal',9);
+  fctx3.fillStyle='rgba(75,69,65,.34)'; fctx3.fillRect(0,0,256,256);
   for (let x = 16; x < 240; x += 34) {
-    fctx3.fillStyle = '#c9c4ba';
-    fctx3.fillRect(x, 28, 22, 26);
+    fctx3.fillStyle='#393e40'; fctx3.fillRect(x-2,26,26,30);
+    const window= fctx3.createLinearGradient(0,28,0,54);
+    window.addColorStop(0,'#9aaeb1'); window.addColorStop(1,'#455d6a');
+    fctx3.fillStyle=window; fctx3.fillRect(x,28,22,26);
+    fctx3.fillStyle='#7b8180'; fctx3.fillRect(x+10,28,2,26);
   }
   fctx3.fillStyle = '#24292e';
   fctx3.fillRect(28, 134, 82, 122);
@@ -460,50 +327,12 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   fctx3.fillRect(0, 114, 256, 10);
   const facadeIndustrial = finalizeTexture(fc3, maxAniso, 2, 1);
 
-  // 12. Weathered Terracotta Barrel-Tile Roof Texture (authentic Brazilian colonial roofs)
-  const [rtc, rtctx] = makeCanvas(256, 256);
-  rtctx.fillStyle = '#7e3920';
-  rtctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 16) {
-    for (let x = 0; x < 256; x += 12) {
-      const shade = Math.floor(Math.random() * 34) - 17;
-      const r = Math.min(220, Math.max(95, 166 + shade));
-      const g = Math.min(140, Math.max(46, 78 + Math.floor(shade * 0.52)));
-      const b = Math.min(95, Math.max(24, 42 + Math.floor(shade * 0.42)));
-      const tileShade = rtctx.createLinearGradient(x, 0, x + 12, 0);
-      tileShade.addColorStop(0, `rgb(${Math.round(r * 0.65)},${Math.round(g * 0.65)},${Math.round(b * 0.65)})`);
-      tileShade.addColorStop(0.30, `rgb(${Math.min(255,r+21)},${g+12},${b+8})`);
-      tileShade.addColorStop(0.58, `rgb(${r},${g},${b})`);
-      tileShade.addColorStop(1, `rgb(${Math.round(r * 0.55)},${Math.round(g * 0.55)},${Math.round(b * 0.55)})`);
-      rtctx.fillStyle = tileShade;
-      rtctx.fillRect(x + 1, y + 1, 10, 13);
-      // Warm sunlit ridge highlight on left edge of barrel tile
-      rtctx.fillStyle = 'rgba(255,212,165,0.16)';
-      rtctx.fillRect(x + 2, y + 1, 3, 13);
-      // Deep overlapping shadow between rows & tile troughs
-      rtctx.fillStyle = 'rgba(30,12,6,0.34)';
-      rtctx.fillRect(x + 10, y, 2, 16);
-      rtctx.fillRect(x, y + 13, 12, 3);
-    }
-  }
-  const roofTerracotta = finalizeTexture(rtc, maxAniso, 2, 2);
-
-  // 13. Urban Plaza / Sidewalk Paver Tile Texture
-  const [ptc, ptctx] = makeCanvas(256, 256);
-  ptctx.fillStyle = '#474d56';
-  ptctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    for (let x = 0; x < 256; x += 32) {
-      const shade = 68 + Math.floor(Math.random() * 14);
-      ptctx.fillStyle = `rgb(${shade},${shade + 3},${shade + 7})`;
-      ptctx.fillRect(x + 2, y + 2, 28, 28);
-    }
-  }
-  const plazaTile = finalizeTexture(ptc, maxAniso, 14, 10);
+  const roofTerracotta=baked('terracotta',1,1);
+  const plazaTile=baked('pavers',14,10);
 
   // 14. Garage Floor (polished dark concrete grid)
-  const [gfc, gfctx] = makeCanvas(512, 512);
-  gfctx.fillStyle = '#181c24';
+  const [gfc, gfctx] = worldCanvas(512, 512, 'concrete');
+  gfctx.fillStyle = 'rgba(24,28,36,.84)';
   gfctx.fillRect(0, 0, 512, 512);
   gfctx.strokeStyle = 'rgba(255,255,255,0.07)';
   gfctx.lineWidth = 2;
@@ -519,7 +348,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   }
   for (let i = 0; i < 4000; i++) {
     gfctx.fillStyle = 'rgba(255,255,255,0.025)';
-    gfctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    gfctx.fillRect(random() * 512, random() * 512, 2, 2);
   }
   const garageFloor = finalizeTexture(gfc, maxAniso, 4, 4);
 
@@ -549,42 +378,11 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   }
   const raceChevron = finalizeTexture(rcv, maxAniso, 1, 1);
 
-  // 16. City Block Concrete Sidewalk Texture
-  const [swc, swCtx] = makeCanvas(256, 256);
-  swCtx.fillStyle = '#9aa3af';
-  swCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 5000; i++) {
-    const shade = 142 + Math.floor(Math.random() * 28);
-    swCtx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
-    swCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  swCtx.strokeStyle = 'rgba(55,65,81,0.28)';
-  swCtx.lineWidth = 2;
-  for (let i = 0; i <= 256; i += 64) {
-    swCtx.beginPath();
-    swCtx.moveTo(i, 0);
-    swCtx.lineTo(i, 256);
-    swCtx.stroke();
-    swCtx.beginPath();
-    swCtx.moveTo(0, i);
-    swCtx.lineTo(256, i);
-    swCtx.stroke();
-  }
-  const sidewalk = finalizeTexture(swc, maxAniso, 4, 4);
-
-  // 17. Linear Asphalt Grain Bump Map (tactile road surface sheen under sun/headlights)
-  const [abc, abCtx] = makeCanvas(256, 256);
-  abCtx.fillStyle = '#808080';
-  abCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 10000; i++) {
-    const v = 104 + Math.floor(Math.random() * 52);
-    abCtx.fillStyle = `rgb(${v},${v},${v})`;
-    abCtx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-  }
-  const asphaltBump = finalizeTexture(abc, maxAniso, 1, 1, true, false);
+  const sidewalk=baked('pavers',4,4);
+  const asphaltBump=baked('bump',1,1,false);
 
   // 17b. Wet-Damp Midnight Club 3 Roughness Map (glossy tire grooves & coastal rain-damp sheen)
-  const [arc, arCtx] = makeCanvas(256, 256);
+  const [arc, arCtx] = worldCanvas(256, 256);
   arCtx.fillStyle = 'rgb(142,142,142)';
   arCtx.fillRect(0, 0, 256, 256);
   // Smooth damp tire tracks reflecting neon & streetlights
@@ -601,10 +399,10 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   arCtx.fillStyle = trackGradR;
   arCtx.fillRect(148, 0, 80, 256);
   for (let i = 0; i < 42; i++) {
-    const px = 20 + Math.random() * 216;
-    const py = Math.random() * 256;
-    const rx = 14 + Math.random() * 28;
-    const ry = 22 + Math.random() * 44;
+    const px = 20 + random() * 216;
+    const py = random() * 256;
+    const rx = 14 + random() * 28;
+    const ry = 22 + random() * 44;
     const pg = arCtx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
     pg.addColorStop(0, 'rgba(42,42,42,0.85)');
     pg.addColorStop(1, 'rgba(130,130,130,0)');
@@ -627,7 +425,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
   const lightHalo = finalizeTexture(lhc, maxAniso, 1, 1, false, true);
 
   // 18. Seamless Tileable Water Ripple Normal Map (linear Data texture encoded via RGB)
-  const wSize = 256;
+  const wSize = size;
   const [wnc, wnCtx] = makeCanvas(wSize, wSize);
   const wImg = wnCtx.createImageData(wSize, wSize);
   const wd = wImg.data;
@@ -640,7 +438,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
         Math.sin(vx * 3 + vy * 2) * 0.38 +
         Math.sin(vx * 5 - vy * 4 + 1.2) * 0.28 +
         Math.cos(vx * 8 + vy * 7 + 0.5) * 0.18 +
-        Math.sin(vx * 13 - vy * 11) * 0.1;
+        Math.sin(vx * 13 - vy * 11) * 0.10 + Math.sin(vx * 23 + vy * 19) * 0.045;
     }
   }
   for (let y = 0; y < wSize; y++) {
@@ -649,8 +447,8 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
       const r = heightField[y * wSize + ((x + 1) % wSize)];
       const u = heightField[((y - 1 + wSize) % wSize) * wSize + x];
       const d = heightField[((y + 1) % wSize) * wSize + x];
-      const nx = (l - r) * 1.45;
-      const ny = (u - d) * 1.45;
+      const nx = (l - r) * 1.45 * size / 256;
+      const ny = (u - d) * 1.45 * size / 256;
       const nz = 1.0;
       const inv = 1 / Math.hypot(nx, ny, nz);
       const idx = (y * wSize + x) * 4;
@@ -661,7 +459,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
     }
   }
   wnCtx.putImageData(wImg, 0, 0);
-  const waterNormal = finalizeTexture(wnc, maxAniso, 38, 30, true, false);
+  const waterNormal = finalizeTexture(wnc, maxAniso, 112, 92, true, false);
 
   // 19. Feathered twin-beam ground wash. Both the near edge and side edges
   // reach alpha 0, so the footprint never has a hard horizontal cutoff.
@@ -733,7 +531,22 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer, anisotro
     waterNormal,
     headlightGlow,
     neonUnderglow,
+    plaster,
+    metal,
+    bark,
+    foliage,
+    stone,
+    concrete,
+    grassYard,
     dispose() {
+      plaster.dispose();
+      metal.dispose();
+      bark.dispose();
+      foliage.dispose();
+      stone.dispose();
+      concrete.dispose();
+      grassYard.dispose();
+
       asphalt.dispose();
       asphaltPlain.dispose();
       highway.dispose();

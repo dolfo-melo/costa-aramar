@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { readTextureQuality, writeTextureQuality, type TextureQuality } from '../game/textureQuality';
 import {
   Car,
   CloudFog,
@@ -7,6 +9,8 @@ import {
   Home,
   Images,
   Map as MapIcon,
+  Maximize,
+  Minimize,
   Moon,
   Play,
   Radio as RadioIcon,
@@ -71,6 +75,28 @@ export function PauseModal({
   onBackToMainMenu,
 }: PauseModalProps) {
   const [tab, setTab] = useState<'game' | 'places' | 'settings'>('game');
+  const [textureQuality, setTextureQuality] = useState(readTextureQuality);
+  const [textureMessage, setTextureMessage] = useState('');
+  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
+  const [fullscreenMessage, setFullscreenMessage] = useState('');
+  useEffect(() => {
+    const sync = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+  const changeQuality = (quality: TextureQuality) => {
+    if (writeTextureQuality(quality)) {
+      setTextureQuality(quality);
+      setTextureMessage('Aplicada na próxima abertura do jogo.');
+    } else setTextureMessage('Não foi possível salvar esta preferência.');
+  };
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+      setFullscreenMessage('');
+    } catch { setFullscreenMessage('Tela cheia indisponível neste navegador.'); }
+  };
   const timeLabel = timeOfDay === 'sunset' ? 'Entardecer' : timeOfDay === 'day' ? 'Dia' : 'Noite';
   const fogLabel = fogLevel === 'dense' ? 'Densa' : fogLevel === 'light' ? 'Leve' : 'Média';
 
@@ -128,6 +154,21 @@ export function PauseModal({
               {option('Som do jogo', audioOn ? <Volume2 size={17} /> : <VolumeX size={17} />, onToggleAudio, audioOn ? 'Ligado' : 'Mudo', audioOn)}
               {option('Controles de toque', <Gamepad2 size={17} />, onToggleTouch, showTouchHud ? 'Ligado' : 'Teclado', showTouchHud)}
               {option('Modelos GLB', <Car size={17} />, onToggleExperimentalVehicleModels, experimentalVehicleModels ? 'Ativos · Brisa e Cheva' : 'Desativados', experimentalVehicleModels)}
+              {!Capacitor.isNativePlatform() && document.fullscreenEnabled &&
+                option(fullscreen ? 'Sair da tela cheia' : 'Tela cheia', fullscreen ? <Minimize size={17} /> : <Maximize size={17} />, toggleFullscreen, fullscreenMessage || 'Ocultar barras no navegador', fullscreen)}
+              <fieldset className="col-span-full min-w-0 rounded-lg border border-white/15 bg-white/5 p-2">
+                <legend className="px-1 text-xs font-semibold text-white">Texturas do mapa</legend>
+                <div className="grid grid-cols-3 gap-1">
+                  {([{value:'auto',label:'Auto'},{value:'512',label:'512 px'},{value:'256',label:'256 px'}] as const).map(item => (
+                    <button key={item.value} type="button" aria-pressed={textureQuality === item.value}
+                      onClick={() => changeQuality(item.value)}
+                      className={`min-h-[40px] rounded-md text-xs font-semibold ${textureQuality === item.value ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-slate-200'}`}>
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <p role="status" className="mt-1 text-[10px] text-slate-400">{textureMessage || '512 px recomendado; 256 px se houver travamentos. Requer nova abertura.'}</p>
+              </fieldset>
             </div>
           )}
         </div>

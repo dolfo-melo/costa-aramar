@@ -117,6 +117,9 @@ test('toggled rear camera reverses the view, second toggle restores chase mode w
     paused:false,keys:new Set(),px:20,pz:30,pHeading:Math.PI/2,pSpeed:30,camGroundY:0,
     pGroundY:0,camHeading:Math.PI/2,camShake:0,simTime:0,isBoosting:false,isDrifting:false,
     takedownTimer:0,crashTimer:0});
+  const root = new THREE.Group();
+  root.position.set(e.px,0,e.pz); root.rotation.y=e.pHeading;
+  e.playerRig={root};
   const stats=computeEffectiveStats(VEHICLES[0],createDefaultConfig(VEHICLES[0]));
   e.setRearView(true);
   e.updateCamera(.033,stats);
@@ -487,6 +490,15 @@ test('complete tablet world builds 13 portals, 26 correctly facing art meshes an
   let world: ReturnType<typeof buildCostaDeAramarWorld> | undefined;
   try {
     world = buildCostaDeAramarWorld(new Proxy({}, {get:()=>tex}) as ProceduralTextureSet, true,true,true);
+    const port = world.worldGroup.getObjectByName('barra_port_terminal')!;
+    const reserve = world.worldGroup.getObjectByName('barra_mangrove_reserve')!;
+    const lots = world.worldGroup.userData.aramarInfillLots as Array<{x:number;z:number;w:number;d:number;inside:boolean}>;
+    assert(port.children.length > 0 && port.children.every(c=>c instanceof THREE.InstancedMesh));
+    assert(reserve.userData.treeCount >= 60 && reserve.userData.treeCount <= 92);
+    assert(reserve.children.length <= 3);
+    assert(lots.length >= 20 && lots.length <= 46, `Aramar infill: ${lots.length}`);
+    assert(lots.some(l=>!l.inside));
+    console.log('Aramar infill:', lots.length, 'mangrove:', reserve.userData.treeCount);
     const portals = world.worldGroup.getObjectByName('city_portals')!;
     assert.equal(portals.children.length, 13);
     finish();
@@ -499,6 +511,8 @@ test('complete tablet world builds 13 portals, 26 correctly facing art meshes an
       assert.equal(portal.children.filter(c=>c instanceof THREE.Light).length,0);
       for (const face of faces) {
         assert(face.visible);
+        assert(Math.abs(face.position.z) >= .51);
+        assert((face.material as THREE.MeshBasicMaterial).polygonOffset);
         const geo = face.geometry as THREE.PlaneGeometry;
         assert(face.position.y-geo.parameters.height*face.scale.y/2 >= PORTAL_CLEARANCE-1e-6);
         materials.add(face.material as THREE.Material); geometries.add(face.geometry);
@@ -591,4 +605,75 @@ test('minimap backing resolution doubles without changing logical projection and
   const source = readFileSync(new URL('../src/components/Minimap.tsx',import.meta.url),'utf8');
   assert(source.includes('ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)'));
   assert(source.includes('minimapVisibleCrop(staticMap.width, staticMap.height'));
+});
+
+import { VehicleMotion, VEHICLE_STEP, MAX_FRAME_DELTA } from '../src/game/vehicleMotion';
+import { isBarraTerminalAt, getSurfaceAt } from '../src/game/worldLayout';
+
+test('interpolation follows shortest yaw, restores the authoritative transform and does not smear teleports', () => {
+  const root=new THREE.Group();
+  const motion=new VehicleMotion();
+  root.position.set(0,0,0);
+  root.rotation.y=Math.PI-.1;
+  motion.before(root);
+  root.position.set(2,1,4);
+  root.rotation.y=-Math.PI+.1;
+  motion.after(root);
+  motion.apply(root,.5);
+  assert.deepEqual(root.position.toArray(),[1,.5,2]);
+  assert(Math.abs(root.rotation.y-Math.PI)<1e-6);
+  motion.restore();
+  assert.deepEqual(root.position.toArray(),[2,1,4]);
+  assert.equal(root.rotation.y,-Math.PI+.1);
+  root.position.x=25;
+  motion.apply(root,.5);
+  assert.equal(root.position.x,25);
+  motion.before(root); root.position.x=200; motion.after(root);
+  motion.apply(root,0); assert.equal(root.position.x,200);
+  motion.reset();
+  assert.equal(MAX_FRAME_DELTA, VEHICLE_STEP*6);
+});
+
+test('new port access is dry and physically traversable; apron uses asphalt', () => {
+  const road=ROAD_NETWORK.find(r=>r.id==='terminal-barra')!;
+  assert(road && road.surface==='asphalt');
+  assert(road.smoothPoints.every(p=>!isWaterAt(p.x,p.z)));
+  assert(isBarraTerminalAt(1281,-224));
+  assert.equal(getSurfaceAt(1281,-215),'asphalt');
+  assert(!isBarraTerminalAt(1350,-224));
+});
+
+import { renderSurfacePixels, surfaceNoise, type SurfaceKind } from '../src/game/surfaceTextures';
+import { resolveTextureSize } from '../src/game/textureQuality';
+test('world texture profile keeps 512 on capable tablets and offers one-quarter pixel budget at 256', () => {
+  assert.equal(resolveTextureSize('auto',false,4),512);
+  assert.equal(resolveTextureSize('auto',false,2),256);
+  assert.equal(resolveTextureSize('auto',true,8),256);
+  assert.equal(resolveTextureSize('512',true,2),512);
+  assert.equal(resolveTextureSize('256',false,8),256);
+  assert.equal(resolveTextureSize('512',false,8,256),256);
+  assert.equal(256*256/(512*512),.25);
+});
+test('world material noise wraps exactly across U and V seams', () => {
+  for (const u of [.13,.57,.82]) {
+    assert(Math.abs(surfaceNoise(0,u,19,24,31)-surfaceNoise(1,u,19,24,31))<1e-9);
+    assert(Math.abs(surfaceNoise(u,0,19,24,31)-surfaceNoise(u,1,19,24,31))<1e-9);
+  }
+});
+test('baked surfaces are deterministic, opaque, detailed and preserve their palette at 256/512', () => {
+  const kinds: SurfaceKind[]=['asphalt','dirt','grass','sand','cobble','terracotta','pavers','plaster','metal','bark','foliage','stone','concrete','bump'];
+  for (const kind of kinds) {
+    const a=renderSurfacePixels(kind,256), b=renderSurfacePixels(kind,512);
+    assert.equal(a.length,256*256*4);
+    assert.equal(b.length,512*512*4);
+    let total=0, totalB=0, min=255, max=0;
+    for(let i=0;i<a.length;i+=4) {
+      assert.equal(a[i+3],255);
+      min=Math.min(min,a[i]); max=Math.max(max,a[i]); total+=a[i];
+    }
+    for(let i=0;i<b.length;i+=4) { assert.equal(b[i+3],255); totalB+=b[i]; }
+    assert(max-min >= 18,kind+' lacks surface variation');
+    assert(Math.abs(total/(256*256)-totalB/(512*512))<4,kind+' palette changes');
+  }
+  assert.deepEqual(renderSurfacePixels('grass',256),renderSurfacePixels('grass',256));
 });

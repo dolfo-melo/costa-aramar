@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { getRegionalTerritoryAt } from './regionalTerritories';
+import { STUNT_RAMPS, SMASH_BILLBOARDS } from './stuntsData';
 import type { ProceduralTextureSet } from './textures';
 import {
   CITY_BLOCKS,
   LANDMARKS,
   ROAD_NETWORK,
+  getZoneAt, getClosestRoadDistance, isWaterAt, isBeachSandAt,
+  isInsideAirportApron, isInsideAutodromoComplex, PHOTO_SPOTS, RURAL_HOMESTEADS,
   distToSegment,
   type CityBlock,
   type ZoneType,
@@ -255,12 +259,12 @@ export function generateProceduralCity(
     })
   );
   const grassYardMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x606b41, roughness: 0.94, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ map: textures.grassYard, color: 0xc4cbb4, roughness: 0.94, metalness: 0.0 })
   );
-  const concretePadMat = track(new THREE.MeshStandardMaterial({ color: 0x4c4d50, roughness: 0.88, metalness: 0.04 }));
-  const concreteLightMat = track(new THREE.MeshStandardMaterial({ color: 0xa69f95, roughness: 0.82, metalness: 0.06 }));
+  const concretePadMat = track(new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0x878788, roughness: 0.88, metalness: 0.04 }));
+  const concreteLightMat = track(new THREE.MeshStandardMaterial({ map: textures.concrete, color: 0xc5beb4, roughness: 0.82, metalness: 0.06 }));
   const darkSteelMat = track(new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.38, metalness: 0.72 }));
-  const darkTimberMat = track(new THREE.MeshStandardMaterial({ color: 0x4e3526, roughness: 0.86 }));
+  const darkTimberMat = track(new THREE.MeshStandardMaterial({ map: textures.bark, color: 0x8d6b4c, roughness: 0.86 }));
   const bayDoorMat = track(new THREE.MeshStandardMaterial({ color: 0x1c222a, roughness: 0.42, metalness: 0.55 }));
   const shopWindowMat = track(
     new THREE.MeshStandardMaterial({
@@ -276,8 +280,8 @@ export function generateProceduralCity(
   const roofTerracottaMat = track(
     new THREE.MeshStandardMaterial({ map: textures.roofTerracotta, color: 0xffffff, roughness: 0.84, metalness: 0.02 })
   );
-  const roofSlateMat = track(new THREE.MeshStandardMaterial({ color: 0x525252, roughness: 0.84, metalness: 0.06 }));
-  const roofRustMat = track(new THREE.MeshStandardMaterial({ color: 0x7b3a22, roughness: 0.78, metalness: 0.2 }));
+  const roofSlateMat = track(new THREE.MeshStandardMaterial({ map: textures.stone, color: 0x777775, roughness: 0.84, metalness: 0.06 }));
+  const roofRustMat = track(new THREE.MeshStandardMaterial({ map: textures.metal, color: 0xa76042, roughness: 0.78, metalness: 0.2 }));
 
   const crownGlowMat = track(
     new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xf59e0b, emissiveIntensity: 0.9, roughness: 0.22 })
@@ -341,7 +345,7 @@ export function generateProceduralCity(
   const midGlassFacadeMat = facadeAtHeight(glassFacadeMat, 0.45);
 
   const resWallBaseMat = track(
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.03 })
+    new THREE.MeshStandardMaterial({ map: textures.plaster, color: 0xffffff, roughness: 0.82, metalness: 0.03 })
   );
   const colonialBaseMat = track(
     new THREE.MeshStandardMaterial({ map: textures.facadeColonial, color: 0xffffff, roughness: 0.84 })
@@ -350,7 +354,7 @@ export function generateProceduralCity(
   const indBaseMat = track(
     new THREE.MeshStandardMaterial({ map: textures.facadeIndustrial, color: 0xffffff, roughness: 0.72, metalness: 0.24 })
   );
-  const containerBaseMat = track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }));
+  const containerBaseMat = track(new THREE.MeshStandardMaterial({ map: textures.metal, color: 0xffffff, roughness: 0.6 }));
 
   const stackWhiteMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 }));
   const stackRedMat = track(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }));
@@ -358,7 +362,7 @@ export function generateProceduralCity(
   const fountainWaterMat = track(
     new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.14, metalness: 0.35 })
   );
-  const pierWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x7c5836, roughness: 0.85 }));
+  const pierWoodMat = track(new THREE.MeshStandardMaterial({ map: textures.bark, color: 0xab8865, roughness: 0.85 }));
   const hullMat = track(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.34 }));
   const cabinMat = track(new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.38 }));
 
@@ -918,6 +922,62 @@ export function generateProceduralCity(
       });
     }
   });
+
+  // Fill selected vacant urban lots of Aramar, retaining waterfronts, parks,
+  // historic buildings and the airfield. Existing materials/batches are reused.
+  const infillLots: Array<{x:number;z:number;w:number;d:number;inside:boolean}> = [];
+  const candidates: Array<{x:number;z:number;inside:boolean;score:number}> = [];
+  for (let z=190;z<955;z+=20) for(let x=-580;x<870;x+=20) {
+    const zone = getZoneAt(x,z);
+    if (zone ? zone.cityId !== 'aramar' || (zone.zone !== 'business' && zone.zone !== 'residential') : getRegionalTerritoryAt(x,z)!=='aramar') continue;
+    const block = findBlockContaining(x,z);
+    if (block && reservedBlocks.has(block.id)) continue;
+    // Leave a proportion of residential courtyards green; favour gaps along streets.
+    if (block && zone?.zone === 'residential' && seeded(x*17+z*23)<.65) continue;
+    const rd = getClosestRoadDistance(x,z);
+    if (rd<12 || rd>49) continue;
+    candidates.push({x,z,inside:Boolean(block),score:(block?1:0)+seeded(x*3.4+z*2.1)});
+  }
+  candidates.sort((a,b)=>a.score-b.score);
+  const cap = isSoftwareGl ? 46 : 70;
+  for (const c of candidates) {
+    if(infillLots.length>=cap) break;
+    const {x,z,inside}=c;
+    const zone=getZoneAt(x,z);
+    const b = 12 + Math.floor(seeded(x+z*1.3)*5);
+    const w=b, d=b+2;
+    const ex=w/2+3.5, ez=d/2+3.5;
+    // Check full footprint, not only center; keep reserved attractions intact.
+    if (colliders.some(p=>p.minX<x+ex+3&&p.maxX>x-ex-3&&p.minZ<z+ez+3&&p.maxZ>z-ez-3)) continue;
+    const corners=[[-ex,-ez],[-ex,ez],[ex,-ez],[ex,ez],[0,0]];
+    if(corners.some(([dx,dz])=>{
+      const tx=x+dx,tz=z+dz;
+      const district=getZoneAt(tx,tz);
+      return (district ? district.cityId!=='aramar' || district.zone==='industrial'||district.zone==='historical' : getRegionalTerritoryAt(tx,tz)!=='aramar') || isWaterAt(tx,tz)||isBeachSandAt(tx,tz)||
+        isInsideAirportApron(tx,tz,15)||isInsideAutodromoComplex(tx,tz)||getClosestRoadDistance(tx,tz)<4;
+    })) continue;
+    if(LANDMARKS.some(l=>Math.hypot(l.pos.x-x,l.pos.z-z)<39 ||
+       (l.structurePos && Math.hypot(l.structurePos.x-x,l.structurePos.z-z)<39)) ||
+       PHOTO_SPOTS.some(p=>Math.hypot(p.pos.x-x,p.pos.z-z)<24) ||
+       RURAL_HOMESTEADS.some(h=>Math.hypot(h.x-x,h.z-z)<23) ||
+       STUNT_RAMPS.some(r=>Math.hypot(r.x-x,r.z-z)<r.targetDist+25) ||
+       SMASH_BILLBOARDS.some(b=>Math.hypot(b.x-x,b.z-z)<24)) continue;
+    if(infillLots.some(p=>Math.hypot(p.x-x,p.z-z)<25)) continue;
+    if(!inside){
+      batcher.setGroupTransform(x,0,z);
+      addBox(0,.075,0,w+5,.15,d+5,sidewalkMat);
+    }
+    const kind=zone?.zone==='business' && infillLots.length%7===0?'high':
+      (!zone || zone.zone==='residential') && infillLots.length%3===0?'low':'mid';
+    spawnBusinessBuilding(x,z,w,d,0,globalIdx++,kind);
+    // Preserve existing trees except where they would intersect a new building.
+    for(let i=yardTrees.length-1;i>=0;i--) {
+      const t=yardTrees[i];
+      if(Math.abs(x-t.x)<ex+2&&Math.abs(z-t.z)<ez+2) yardTrees.splice(i,1);
+    }
+    infillLots.push({x,z,w,d,inside});
+  }
+  worldGroup.userData.aramarInfillLots=infillLots;
 
   // Flush all batched city geometry into ~25 ultra-fast InstancedMesh draw calls!
   batcher.flush(worldGroup, isSoftwareGl);

@@ -394,7 +394,7 @@ export function buildRoadSignageAndPortals({
       const tex = track(createPortalBoardTexture(
         side === 'entry' ? 'SEJA BEM-VINDO A' : 'VOLTE SEMPRE A', city.name, city.subtitle,
         style.boardBg, style.boardBorder, style.accentHex));
-      mat = track(new THREE.MeshStandardMaterial({ map: tex, roughness: .55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .65 }));
+      mat = track(new THREE.MeshStandardMaterial({ map: tex, roughness: .55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .65, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
       fallbackCache.set(key, mat);
     }
     return mat;
@@ -448,9 +448,9 @@ export function buildRoadSignageAndPortals({
       // Cross braces at the upper corners like the reference steel truss.
       const innerX = x - side * 1.20;
       const baseY = PORTAL_CLEARANCE + .22;
-      for (const z of [-.37, .37]) {
+      for (const z of [-.17, .17]) {
         brace(x, baseY, innerX, topY - .20, z);
-        brace(innerX, baseY, x, topY - .20, z);
+        brace(innerX, baseY, x, topY - .20, z + Math.sign(z) * .19);
       }
       colliders.push(makeCircleCollider(posts[i].x, posts[i].z, PORTAL_POST_RADIUS));
     });
@@ -482,7 +482,7 @@ export function buildRoadSignageAndPortals({
       const sign = new THREE.Mesh(getPlateGeometry(cfg.cityId, side), artMat);
       sign.name = `portal_${side}_${cfg.cityId}`;
       const faceDir = side === 'entry' ? 1 : -1;
-      sign.position.set(0, centerY, faceDir * (boardDepth / 2 + .025));
+      sign.position.set(0, centerY, faceDir * (boardDepth / 2 + .16));
       sign.rotation.y = side === 'entry' ? 0 : Math.PI;
       sign.scale.setScalar(boardW);
       sign.visible = atlasState === 'ready';

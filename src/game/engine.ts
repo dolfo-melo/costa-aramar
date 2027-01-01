@@ -1,3 +1,4 @@
+import { VehicleMotion, VEHICLE_STEP, MAX_FRAME_DELTA } from './vehicleMotion';
 import { TABLET_GRAPHICS, TabletFramePacer, TabletRenderBudget, isTabletDevice, tabletPixelRatio } from './performanceProfile';
 import { getDrivingRegionAt, type RegionalArtId } from './regionalArt';
 import { PLAYER_HEADLIGHT } from './headlightProjection';
@@ -12,6 +13,7 @@ import { buildCarMesh, disposeCarRig, type CarRig } from './carMesh';
 import { clearExperimentalVehicleModels, setExperimentalVehicleVisual } from './experimentalVehicleModels';
 import { PlayerTaillightEffects } from './taillightTrails';
 import { createProceduralTextures, type ProceduralTextureSet } from './textures';
+import { readTextureQuality, resolveTextureSize } from './textureQuality';
 import {
   VEHICLES,
   computeEffectiveStats,
@@ -395,7 +397,7 @@ const _ambientCtx: AmbientContext = {
 };
 const COLLIDER_CELL = 80;
 const SKID_POOL_SIZE = 160;
-const FIXED_DT = 1 / 60;
+const FIXED_DT = VEHICLE_STEP;
 
 function wrapAngle(a: number): number {
   while (a > Math.PI) a -= Math.PI * 2;
@@ -679,6 +681,7 @@ export class AramarEngine {
   private hudAccum = 0;
   private simTime = 0;
   private physicsAccum = 0;
+  private readonly vehicleMotion = new VehicleMotion();
   private camShake = 0;
   private camHeading = DEFAULT_SPAWN.heading;
   private camGroundY = 0;
@@ -999,7 +1002,7 @@ export class AramarEngine {
     this.camera = new THREE.PerspectiveCamera(
       62,
       (container.clientWidth || window.innerWidth) / (container.clientHeight || window.innerHeight),
-      0.25,
+      0.5,
       this.isTabletPerformance ? TABLET_GRAPHICS.drawDistance : this.isMobileDevice ? 1450 : 4600
     );
 
@@ -1026,7 +1029,11 @@ export class AramarEngine {
     this.scene.add(this.sunLight.target);
 
     // Build textures & Costa de Aramar world
-    this.textures = createProceduralTextures(this.renderer, this.isTabletPerformance ? TABLET_GRAPHICS.maxAnisotropy : this.isMobileDevice ? 4 : 16);
+    const textureSize = resolveTextureSize(readTextureQuality(), this.isSoftwareGl,
+      (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      this.renderer.capabilities.maxTextureSize);
+    this.textures = createProceduralTextures(this.renderer,
+      this.isTabletPerformance ? TABLET_GRAPHICS.maxAnisotropy : this.isMobileDevice ? 4 : 16, textureSize);
     this.world = buildCostaDeAramarWorld(this.textures, this.isSoftwareGl, this.isMobileDevice, this.isTabletPerformance);
     this.scene.add(this.world.worldGroup);
     this.scene.add(this.world.garageGroup);
@@ -2718,10 +2725,13 @@ export class AramarEngine {
       this.touchControls = { throttle: false, brake: false, left: false, right: false, drift: false, nitro: false };
       this.touchSteerAxis = null;
       this.physicsAccum = 0;
+      this.vehicleMotion.reset();
     }
   }
 
   public setMode(next: GameMode): void {
+    this.vehicleMotion.reset();
+    this.physicsAccum = 0;
     this.rearViewEnabled = false;
     this.rearViewWasActive = false;
     this.keys.delete('KeyV');
@@ -4367,17 +4377,14 @@ export class AramarEngine {
     const g = this.trafficGraph;
     if (g.edges.length === 0) return;
     const filter = (e: TrafficRoadGraph['edges'][number]) => !this.edgeTouchesActiveRace(e.id);
-    let chosenIdx = g.pickEdgeInRing(this.px, this.pz, 140, 485, filter);
-    if (chosenIdx === -1) {
-      chosenIdx = g.pickEdgeInRing(this.px, this.pz, 45, 495, filter);
-    }
-    if (chosenIdx === -1) {
-      tr.rig.root.visible = false;
-      return;
-    }
+    const view = this.isTabletPerformance ? 300 : this.isMobileDevice ? 360 : 495;
+    const chosenIdx = g.pickEdgeInRing(this.px, this.pz, view + 35, view + 100, filter);
+    tr.rig.root.visible = false;
+    if (chosenIdx === -1) return;
     const edge = g.edges[chosenIdx];
     const edgeT = 0.2 + Math.random() * 0.6;
     const pos = g.sampleEdgeLane(chosenIdx, edgeT);
+    if ((pos.x - this.px) ** 2 + (pos.z - this.pz) ** 2 <= (view + 25) ** 2) return;
     tr.graphEdgeIdx = chosenIdx;
     tr.nextGraphEdgeIdx = this.pickSafeNextTrafficEdge(chosenIdx);
     tr.edgeT = edgeT;
@@ -4582,7 +4589,7 @@ export class AramarEngine {
       }
 
       const elapsed = now - this.lastTs;
-      const dt = Math.min(0.05, Math.max(0.001, elapsed / 1000));
+      const dt = Math.min(MAX_FRAME_DELTA, Math.max(0.001, elapsed / 1000));
       this.lastTs = now;
       this.simTime += dt;
       if (this.isTabletPerformance && !this.paused && this.tabletBudget.sample(elapsed)) {
@@ -4591,12 +4598,16 @@ export class AramarEngine {
         this.renderer.setPixelRatio(this.getRenderPixelRatio(w, h));
       }
 
-      this.stepSimulation(dt);
-      this.updatePlayerHeadlightPosition();
-      if (this.composer) {
-        this.composer.render();
-      } else {
-        this.renderer.render(this.scene, this.camera);
+      try {
+        this.stepSimulation(dt);
+        this.updatePlayerHeadlightPosition();
+        if (this.composer) {
+          this.composer.render();
+        } else {
+          this.renderer.render(this.scene, this.camera);
+        }
+      } finally {
+        this.vehicleMotion.restore();
       }
 
       if (this.isSoftwareGl) {
@@ -4663,6 +4674,12 @@ export class AramarEngine {
       this.particles[i].mesh.visible = false;
       this.particles[i].life = this.particles[i].maxLife;
     }
+  }
+
+  private forFixedVehicleRoots(fn: (root: THREE.Object3D) => void): void {
+    fn(this.playerRig.root);
+    for (const actor of this.raceOpponents) fn(actor.rig.root);
+    for (const actor of this.policeUnits) fn(actor.rig.root);
   }
 
   private stepSimulation(dt: number): void {
@@ -4785,7 +4802,9 @@ export class AramarEngine {
           cr.nextGraphEdgeIdx = g.pickNextEdge(curEdge.id, preferRegion);
           nextEdge = g.edges[cr.nextGraphEdgeIdx] ?? curEdge;
         }
-        cr.edgeT = THREE.MathUtils.clamp(projT, 0, 1);
+        const newStart = g.nodes[curEdge.from];
+        cr.edgeT = THREE.MathUtils.clamp(
+          ((cr.x - newStart.x) * curEdge.tx + (cr.z - newStart.z) * curEdge.tz) / Math.max(1, curEdge.len), 0, 1);
 
         const lookDist = THREE.MathUtils.clamp(10 + cr.speed * 0.55, 10, 24);
         const remDist = Math.max(0, (1 - cr.edgeT) * curEdge.len);
@@ -4816,7 +4835,7 @@ export class AramarEngine {
           cr.heading = wrapAngle(cr.heading + THREE.MathUtils.clamp(headingDelta, -maxTurn, maxTurn));
           cr.x += Math.sin(cr.heading) * cr.speed * dt;
           cr.z += Math.cos(cr.heading) * cr.speed * dt;
-          cr.y = getTerrainHeightAt(cr.x, cr.z) + 0.14;
+          cr.y = THREE.MathUtils.damp(cr.y, getTerrainHeightAt(cr.x, cr.z) + 0.14, 18, dt);
         }
 
         cr.steerAngle = THREE.MathUtils.damp(
@@ -5023,8 +5042,9 @@ export class AramarEngine {
 
     // Fixed-timestep physics accumulator so steering, grip & suspension feel identical at any FPS!
     const stats = computeEffectiveStats(this.playerSpec, this.playerConfig);
-    this.physicsAccum = Math.min(this.physicsAccum + simDt, FIXED_DT * 3);
-    while (this.physicsAccum >= FIXED_DT) {
+    this.physicsAccum = Math.min(this.physicsAccum + simDt, MAX_FRAME_DELTA);
+    while (this.physicsAccum + 1e-8 >= FIXED_DT) {
+      this.forFixedVehicleRoots(root => this.vehicleMotion.before(root));
       if (!inTakedown) {
         this.stepPlayerPhysics(FIXED_DT, stats);
       }
@@ -5034,7 +5054,8 @@ export class AramarEngine {
       if (!inTakedown) {
         this.stepPolice(FIXED_DT);
       }
-      this.physicsAccum -= FIXED_DT;
+      this.forFixedVehicleRoots(root => this.vehicleMotion.after(root));
+      this.physicsAccum = Math.max(0, this.physicsAccum - FIXED_DT);
     }
 
     // Update particles
@@ -5161,6 +5182,10 @@ export class AramarEngine {
         (Math.random() - 0.5) * 0.9,
         col
       );
+    }
+
+    if (!inCrash && !inTakedown && !this.playerDestroyed && this.crashTimer <= 0 && this.takedownTimer <= 0) {
+      this.forFixedVehicleRoots(root => this.vehicleMotion.apply(root, this.physicsAccum / FIXED_DT));
     }
 
     // Tail ribbons follow the two actual lamp anchors, including the enlarged GLBs.
@@ -6338,11 +6363,12 @@ export class AramarEngine {
     const g = this.trafficGraph;
     if (g.edges.length === 0 || this.traffic.length === 0) return;
 
-    const maxBubbleDistSq = 500 * 500;
-    const visDistSq = this.isTabletPerformance ? 300 * 300 : this.isMobileDevice ? 360 * 360 : 495 * 495;
-    const farSimDistSq = 280 * 280;
-    const recycleMinR = this.isMobileDevice ? 130 : 185;
-    const recycleMaxR = this.isMobileDevice ? 350 : 485;
+    const visDist = this.isTabletPerformance ? 300 : this.isMobileDevice ? 360 : 495;
+    const visDistSq = visDist ** 2;
+    const recycleMinR = visDist + 35;
+    const recycleMaxR = visDist + 100;
+    const maxBubbleDistSq = (recycleMaxR + 55) ** 2;
+    const farSimDistSq = (visDist + 25) ** 2;
     const canRecycle = this.mode === 'freeroam' || this.mode === 'race' || this.mode === 'title';
     let recycledThisFrame = 0;
     const camRefX = this.mode === 'cutscene' ? this.camera.position.x : this.px;
@@ -6370,6 +6396,7 @@ export class AramarEngine {
       const tr = this.traffic[i];
       if (inRaceMode && this.isOnActiveRaceTrack(tr.x, tr.z)) {
         this.relocateTrafficOffTrack(tr);
+        if (this.isOnActiveRaceTrack(tr.x, tr.z)) continue;
       }
 
       const camDx = tr.x - camRefX;
@@ -6378,15 +6405,13 @@ export class AramarEngine {
       const outsideBubble = distToRefSq > maxBubbleDistSq;
       const onRestrictedTrack = inRaceMode && this.isOnActiveRaceTrack(tr.x, tr.z);
       const isVisible = !outsideBubble && !onRestrictedTrack && distToRefSq < visDistSq;
+      const wasVisible = tr.rig.root.visible;
       tr.rig.root.visible = isVisible;
 
-      // Zero simulation outside 500m radius: recycle distant cars back into the 500m bubble around the player
+      // Respawn only beyond the visible bubble, never in front of the player.
       if (outsideBubble) {
         if (canRecycle && (recycledThisFrame < 12 || distToRefSq > 600 * 600)) {
-          let newEdgeIdx = g.pickEdgeInRing(camRefX, camRefZ, recycleMinR, recycleMaxR, raceEdgeFilter);
-          if (newEdgeIdx === -1) {
-            newEdgeIdx = g.pickEdgeInRing(camRefX, camRefZ, 65, 495, raceEdgeFilter);
-          }
+          const newEdgeIdx = g.pickEdgeInRing(camRefX, camRefZ, recycleMinR, recycleMaxR, raceEdgeFilter);
           if (newEdgeIdx !== -1) {
             const newEdge = g.edges[newEdgeIdx];
             const newT = 0.2 + Math.random() * 0.6;
@@ -6404,7 +6429,8 @@ export class AramarEngine {
                 }
               }
             }
-            if (!crowded || distToRefSq > 600 * 600) {
+            const newDistSq = (pos.x - camRefX) ** 2 + (pos.z - camRefZ) ** 2;
+            if (!crowded && newDistSq > recycleMinR ** 2 && newDistSq < maxBubbleDistSq) {
               const speedFactor = tr.speedFactor ?? 0.92;
               tr.graphEdgeIdx = newEdgeIdx;
               tr.nextGraphEdgeIdx = this.pickSafeNextTrafficEdge(newEdgeIdx);
@@ -6424,12 +6450,10 @@ export class AramarEngine {
         continue;
       }
 
-      // Throttle kinematic updates for mid-far traffic inside 280m..500m (every 3rd frame)
+      // All visible traffic receives a full update each rendered frame.
+      // Only hidden actors use the cheap kinematic route follower.
       const isFar = distToRefSq > farSimDistSq;
-      if (isFar && ((i + this.frameCount) % 3 !== 0)) {
-        continue;
-      }
-      const effDt = isFar ? Math.min(0.18, dt * 3) : dt;
+      const effDt = dt;
 
       let curEdge = g.edges[tr.graphEdgeIdx ?? 0] ?? g.edges[0];
       let nextEdge = g.edges[tr.nextGraphEdgeIdx ?? curEdge.id] ?? curEdge;
@@ -6439,13 +6463,18 @@ export class AramarEngine {
       if (isFar) {
 
         // Ultra-fast kinematic roam along the random road graph when far from player/camera
-        const tAdvance = (cruiseSpeed * effDt) / Math.max(1, curEdge.len);
-        let nextT = (tr.edgeT ?? 0) + tAdvance;
-        if (nextT >= 1) {
+        let remaining = cruiseSpeed * effDt;
+        let nextT = THREE.MathUtils.clamp(tr.edgeT ?? 0, 0, 1);
+        for (let hop = 0; hop < 6; hop++) {
+          const length = Math.max(1, curEdge.len);
+          const toEnd = (1 - nextT) * length;
+          if (remaining < toEnd) { nextT += remaining / length; break; }
+          remaining -= toEnd;
           tr.graphEdgeIdx = nextEdge.id;
           curEdge = nextEdge;
           tr.nextGraphEdgeIdx = this.pickSafeNextTrafficEdge(curEdge.id);
-          nextT = Math.min(0.95, (nextT - 1) * (curEdge.len > 0 ? 1 : 0));
+          nextEdge = g.edges[tr.nextGraphEdgeIdx] ?? curEdge;
+          nextT = 0;
         }
         tr.edgeT = nextT;
         const pos = g.sampleEdgeLane(curEdge.id, nextT);
@@ -6454,12 +6483,6 @@ export class AramarEngine {
         tr.heading = Math.atan2(curEdge.tx, curEdge.tz);
         tr.speed = cruiseSpeed;
         tr.isBraking = false;
-        if (isVisible) {
-          const groundY = getTerrainHeightAt(tr.x, tr.z) + 0.14;
-          tr.rig.root.position.set(tr.x, groundY, tr.z);
-          tr.rig.root.rotation.y = tr.heading;
-          tr.rig.brakeLightMat.emissiveIntensity = this.getDynamicBrakeLightIntensity(false);
-        }
         continue;
       }
 
@@ -6581,7 +6604,7 @@ export class AramarEngine {
         tr.steerAngle = THREE.MathUtils.damp(tr.steerAngle, THREE.MathUtils.clamp(headingDelta * 2.1, -0.45, 0.45), 8, effDt);
         tr.bodyRoll = THREE.MathUtils.damp(tr.bodyRoll, THREE.MathUtils.clamp(headingDelta * tr.speed * 0.025, -0.06, 0.06), 7, effDt);
 
-        tr.rig.root.position.set(tr.x, groundY, tr.z);
+        tr.rig.root.position.set(tr.x, wasVisible ? THREE.MathUtils.damp(tr.rig.root.position.y, groundY, 18, effDt) : groundY, tr.z);
         tr.rig.root.rotation.y = tr.heading;
         tr.rig.bodyTilt.rotation.z = tr.bodyRoll;
         tr.rig.wheelFrontL.rotation.y = tr.steerAngle;
@@ -7543,8 +7566,11 @@ export class AramarEngine {
       return;
     }
 
-    const fwdX = Math.sin(this.pHeading);
-    const fwdZ = Math.cos(this.pHeading);
+    const visualX = this.playerRig.root.position.x;
+    const visualZ = this.playerRig.root.position.z;
+    const visualHeading = this.playerRig.root.rotation.y;
+    const fwdX = Math.sin(visualHeading);
+    const fwdZ = Math.cos(visualHeading);
     const speedRatio = THREE.MathUtils.clamp(Math.abs(this.pSpeed) / 62, 0, 1);
     this.camGroundY = THREE.MathUtils.damp(this.camGroundY, this.pGroundY, 9, dt);
 
@@ -7599,8 +7625,8 @@ export class AramarEngine {
         const ease = (x: number) => x * x * (3 - 2 * x);
         const chaseDist = 7.5;
         const chaseH = 2.85;
-        const chaseX = this.px - fwdX * chaseDist;
-        const chaseZ = this.pz - fwdZ * chaseDist;
+        const chaseX = visualX - fwdX * chaseDist;
+        const chaseZ = visualZ - fwdZ * chaseDist;
         const chaseY = this.camGroundY + chaseH;
 
         const targetFov = p < 0.82 ? 50 : 58;
@@ -7639,8 +7665,8 @@ export class AramarEngine {
             THREE.MathUtils.lerp(startY, chaseY, t),
             THREE.MathUtils.lerp(startZ, chaseZ, t)
           );
-          const lookX = THREE.MathUtils.lerp(p0.x - rFwdX * 3.5, this.px + fwdX * 6.2, t);
-          const lookZ = THREE.MathUtils.lerp(p0.z - rFwdZ * 3.5, this.pz + fwdZ * 6.2, t);
+          const lookX = THREE.MathUtils.lerp(p0.x - rFwdX * 3.5, visualX + fwdX * 6.2, t);
+          const lookZ = THREE.MathUtils.lerp(p0.z - rFwdZ * 3.5, visualZ + fwdZ * 6.2, t);
           this.camera.lookAt(lookX, gridY + 1.1, lookZ);
         }
       }
@@ -7654,15 +7680,15 @@ export class AramarEngine {
       this.rearViewWasActive = true;
       this.camera.up.set(0, 1, 0);
       const distance = 6.1 + speedRatio * 0.30;
-      this.camera.position.set(this.px + fwdX * distance, this.camGroundY + 2.65, this.pz + fwdZ * distance);
-      this.camera.lookAt(this.px - fwdX * 7.0, this.camGroundY + 1.05, this.pz - fwdZ * 7.0);
+      this.camera.position.set(visualX + fwdX * distance, this.camGroundY + 2.65, visualZ + fwdZ * distance);
+      this.camera.lookAt(visualX - fwdX * 7.0, this.camGroundY + 1.05, visualZ - fwdZ * 7.0);
       this.camera.fov = 61 + speedRatio * 8;
       this.camera.updateProjectionMatrix();
       return;
     }
     const returningFromRear = this.rearViewWasActive;
     this.rearViewWasActive = false;
-    if (returningFromRear) this.camHeading = this.pHeading;
+    if (returningFromRear) this.camHeading = visualHeading;
 
     if (this.cameraMode === 'topdown' && this.mode === 'race' && this.activeRace) {
       const ev = this.activeRace;
@@ -7672,8 +7698,8 @@ export class AramarEngine {
       const rRightZ = -Math.sin(ev.startHeading);
       const p0 = ev.checkpoints[0];
 
-      const relX = this.px - p0.x;
-      const relZ = this.pz - p0.z;
+      const relX = visualX - p0.x;
+      const relZ = visualZ - p0.z;
       const along = relX * rFwdX + relZ * rFwdZ;
       const lat = relX * rRightX + relZ * rRightZ;
       const clampedLat = lat * 0.35;
@@ -7714,14 +7740,14 @@ export class AramarEngine {
     const speedVibration = highSpeedIntensity > 0 ? Math.sin(this.simTime * 46) * 0.016 * highSpeedIntensity : 0;
 
     if (this.cameraMode === 'hood') {
-      _targetPos.set(this.px + fwdX * 0.95, this.pGroundY + 1.22 + speedVibration * 0.6, this.pz + fwdZ * 0.95);
+      _targetPos.set(visualX + fwdX * 0.95, this.pGroundY + 1.22 + speedVibration * 0.6, visualZ + fwdZ * 0.95);
       this.camera.position.copy(_targetPos);
-      _lookAtPos.set(this.px + fwdX * 26, this.pGroundY + 1.02, this.pz + fwdZ * 26);
+      _lookAtPos.set(visualX + fwdX * 26, this.pGroundY + 1.02, visualZ + fwdZ * 26);
       this.camera.lookAt(_lookAtPos);
     } else {
       // Smooth heading lag with subtle drift swing-out so corners feel fluid & cinematic
       const headingLag = this.isDrifting ? 4.8 : 7.8;
-      this.camHeading = wrapAngle(this.camHeading + wrapAngle(this.pHeading - this.camHeading) * (1 - Math.exp(-headingLag * dt)));
+      this.camHeading = wrapAngle(this.camHeading + wrapAngle(visualHeading - this.camHeading) * (1 - Math.exp(-headingLag * dt)));
       const cFwdX = Math.sin(this.camHeading);
       const cFwdZ = Math.cos(this.camHeading);
 
@@ -7734,7 +7760,7 @@ export class AramarEngine {
         (this.cameraMode === 'far' ? 3.85 + speedRatio * 0.2 : 2.38 + speedRatio * 0.18) +
         portraitDistBoost * 0.24 +
         speedVibration;
-      _targetPos.set(this.px - cFwdX * dist, this.camGroundY + height, this.pz - cFwdZ * dist);
+      _targetPos.set(visualX - cFwdX * dist, this.camGroundY + height, visualZ - cFwdZ * dist);
 
       if (this.camShake > 0.01) {
         _targetPos.x += (Math.random() - 0.5) * this.camShake;
@@ -7745,9 +7771,9 @@ export class AramarEngine {
       this.camera.position.lerp(_targetPos, returningFromRear ? 1 : 1 - Math.exp(-12.5 * dt));
       const lookAhead = 7.4 + speedRatio * 4.4;
       _vec3.set(
-        this.px + (fwdX * 0.65 + cFwdX * 0.35) * lookAhead,
+        visualX + (fwdX * 0.65 + cFwdX * 0.35) * lookAhead,
         this.camGroundY + 1.04 + (stats.ctr > 78 ? 0 : 0.03),
-        this.pz + (fwdZ * 0.65 + cFwdZ * 0.35) * lookAhead
+        visualZ + (fwdZ * 0.65 + cFwdZ * 0.35) * lookAhead
       );
       this.camera.lookAt(_vec3);
     }
