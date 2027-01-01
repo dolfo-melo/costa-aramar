@@ -309,22 +309,68 @@ test('all seven regional splashes use the exact transparent original image and b
   }
 });
 
-test('regional identity resolves each city, coast, rural area, Morro Jerônimo and the circular highway', () => {
+test('annotated regional territories classify municipal land, Serra, north farms and southwest beach', () => {
   for (const city of CITIES) assert.equal(getDrivingRegionAt(city.center.x, city.center.z).id, city.id);
+  const reference = (x: number,y: number) => ({ x: -1650+x*3300/1260, z: -1130+(y-13)*2260/864 });
+  const samples: [number,number,RegionalArtId][] = [
+    [850,790,'aramar'], [550,690,'aramar'],
+    [310,553,'sao-jeronimo'], [690,380,'imaculada'], [1155,255,'barra-mangues'],
+    [40,320,'serra'], [200,220,'serra'],
+    [100,70,'rural'], [480,40,'rural'], [760,75,'rural'], [1110,55,'rural'],
+    [280,835,'rural'], [120,840,'rural'], [430,850,'rural'], [60,660,'rural'],
+  ];
+  for (const [x,y,id] of samples) {
+    const p = reference(x,y);
+    assert.equal(getDrivingRegionAt(p.x,p.z).id,id,JSON.stringify({x,y}));
+  }
   assert.equal(getDrivingRegionAt(800,380).id,'aramar');
-  assert.deepEqual(getDrivingRegionAt(-1550,-350), {id:'serra', label:'Morro Jerônimo'});
+  assert.deepEqual(getDrivingRegionAt(-1550,-350), {id:'serra', label:'Serra do Jerônimo'});
   assert.deepEqual(getDrivingRegionAt(0,-1050), {id:'rural', label:'Zona Rural · Sertão Norte'});
+  assert.deepEqual(getDrivingRegionAt(-1200,1050), {id:'rural', label:'Zona Rural · Costa Sudoeste'});
+  assert.equal(getDrivingRegionAt(-500,730).id,'aramar'); // airport
+  assert.equal(getDrivingRegionAt(-600,575).id,'aramar'); // racetrack
   const loop = ROAD_NETWORK.find(road => road.id === 'rodovia-circular')!;
+  assert.equal(loop.name,'Rodovia Circular SE-200');
   const clearPoints = loop.smoothPoints.filter(p => getOccupiedRoadId(p.x,p.z) === loop.id);
   assert(clearPoints.length > 150);
   const urban = clearPoints.filter(p => getUrbanDistrictAt(p.x,p.z)?.cityId === 'aramar');
   assert(urban.length > 10);
-  for (const p of urban) assert.equal(getDrivingRegionAt(p.x,p.z).id,'aramar',JSON.stringify(p));
+  for (const p of clearPoints) assert.deepEqual(getDrivingRegionAt(p.x,p.z),
+    { id:'se-200', label:'Rodovia Circular SE-200' }, JSON.stringify(p));
   assert.equal(getDrivingRegionAt(130,915).id,'aramar');
   assert.equal(getDrivingRegionAt(645,545).id,'aramar');
-  const highway = clearPoints.filter(p => getDrivingRegionAt(p.x,p.z).id === 'se-200');
-  assert(highway.length > 80);
-  for (const p of highway) assert.equal(getDrivingRegionAt(p.x,p.z).label,'Rodovia Circular SE-100');
+});
+
+test('municipal bridges and short access roads switch once between their adjoining territories', () => {
+  const routes = [
+    ['ponte-aramar-jeronimo','aramar','sao-jeronimo'],
+    ['ponte-aramar-imaculada','aramar','imaculada'],
+    ['ponte-aramar-barra','aramar','barra-mangues'],
+    ['estrada-sj-imaculada','sao-jeronimo','imaculada'],
+    ['acesso-sj-se065','serra','sao-jeronimo'],
+    ['acesso-sj-sul-se065','serra','sao-jeronimo'],
+  ] as const;
+  for (const [id,from,to] of routes) {
+    const r=ROAD_NETWORK.find(road=>road.id===id)!;
+    const sampled = r.smoothPoints.filter(p=>getOccupiedRoadId(p.x,p.z)!=='rodovia-circular');
+    const regions = sampled.map(p=>getDrivingRegionAt(p.x,p.z).id);
+    assert.deepEqual(regions.filter((v,i)=>v!==regions[i-1]),[from,to],id);
+    for (const p of sampled) {
+      // Bridge shoulders are part of the same municipalities, not a third zone.
+      for (const offset of [-8,8]) {
+        const region=getDrivingRegionAt(p.x+offset,p.z).id;
+        if (getOccupiedRoadId(p.x+offset,p.z)!=='rodovia-circular') {
+          assert([from,to].includes(region as typeof from|typeof to),id);
+        }
+      }
+    }
+  }
+  for (const id of ['estrada-orla-sudoeste','ponte-praia-sudoeste']) {
+    const road=ROAD_NETWORK.find(r=>r.id===id)!;
+    for (const p of road.smoothPoints) {
+      if (getOccupiedRoadId(p.x,p.z)!=='rodovia-circular') assert.equal(getDrivingRegionAt(p.x,p.z).id,'rural',id);
+    }
+  }
 });
 
 test('circular banner is never selected for connecting roads or countryside outside the actual road ribbon', () => {
@@ -478,8 +524,8 @@ test('the regional wallet supports all seven artwork identities, complete Portug
     ['sao-jeronimo','São Jerônimo'],
     ['imaculada','Imaculada das Pedras'],
     ['barra-mangues','Barra dos Mangues'],
-    ['serra','Morro Jerônimo'],
-    ['se-200','Rodovia Circular SE-100'],
+    ['serra','Serra do Jerônimo'],
+    ['se-200','Rodovia Circular SE-200'],
     ['rural','Zona Rural · Sertão Norte'],
   ] as const;
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');

@@ -491,19 +491,20 @@
 .minimap-button.minimap-compact { width: clamp(112px, 30vw, 144px); }
 .minimap-canvas { width: 100%; height: auto; aspect-ratio: 196/152; }
 .minimap-footer { font-size: 11px; line-height: 1.35; }
+/* Road/region wallet: 70% of the former text and layout dimensions. */
 .driving-region-status {
   --region-accent: #fbbf24;
   display: grid;
   justify-items: end;
   align-content: center;
-  gap: 2px;
-  min-width: min(124px, 100%);
-  max-width: min(240px, 100%);
-  padding: 5px 9px 6px;
+  gap: 1.4px;
+  min-width: min(86.8px, 100%);
+  max-width: min(168px, 100%);
+  padding: 3.5px 6.3px 4.2px;
   background: rgba(10,13,18,.88);
   border: 1px solid rgba(255,255,255,.14);
   border-right: 2px solid var(--region-accent);
-  border-radius: 8px;
+  border-radius: 5.6px;
   text-align: right;
   color: #fff5db;
 }
@@ -511,7 +512,7 @@
   font-family: "HUD Barlow", var(--font-display), sans-serif;
   font-weight: 700;
   font-style: italic;
-  font-size: clamp(17px, 2.2vw, 24px);
+  font-size: clamp(11.9px, 1.54vw, 16.8px);
   line-height: 1.05;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -522,35 +523,35 @@
 .driving-region-status[data-region="sao-jeronimo"] { --region-accent: #fa859e; }
 .driving-region-status[data-region="sao-jeronimo"] .driving-region-name {
   font-family: "HUD Cormorant", Georgia, serif; text-transform: none; letter-spacing: -.025em;
-  font-size: clamp(18px, 2.5vw, 26px);
+  font-size: clamp(12.6px, 1.75vw, 18.2px);
 }
 .driving-region-status[data-region="imaculada"] { --region-accent: #f6c64c; }
 .driving-region-status[data-region="imaculada"] .driving-region-name {
   font-family: "HUD Oswald", "HUD Barlow", sans-serif; font-style: normal;
-  font-size: clamp(14px, 2vw, 20px); letter-spacing: .015em;
+  font-size: clamp(9.8px, 1.4vw, 14px); letter-spacing: .015em;
 }
 .driving-region-status[data-region="barra-mangues"] { --region-accent: #91e65a; }
 .driving-region-status[data-region="barra-mangues"] .driving-region-name {
   font-family: "HUD Caveat", "HUD Barlow", cursive; font-style: normal;
-  font-size: clamp(19px, 2.8vw, 29px); text-transform: none; color: #eaffcb;
+  font-size: clamp(13.3px, 1.96vw, 20.3px); text-transform: none; color: #eaffcb;
 }
 .driving-region-status[data-region="serra"] { --region-accent: #eaa745; }
 .driving-region-status[data-region="rural"] { --region-accent: #ef9252; }
 .driving-region-status[data-region="rural"] .driving-region-name,
 .driving-region-status[data-region="serra"] .driving-region-name {
   font-family: "HUD Fraunces", Georgia, serif; font-style: normal;
-  font-size: clamp(15px, 2vw, 21px); text-transform: none;
+  font-size: clamp(10.5px, 1.4vw, 14.7px); text-transform: none;
 }
 .driving-region-status[data-region="serra"] .driving-region-name { font-style: italic; letter-spacing: -.02em; }
 .driving-region-status[data-region="se-200"] { --region-accent: #43bd92; }
 .driving-region-status[data-region="se-200"] .driving-region-name {
   font-family: "HUD Oswald", "HUD Barlow", sans-serif; font-style: normal;
-  font-size: clamp(14px, 2vw, 20px); color: #e5fff2;
+  font-size: clamp(9.8px, 1.4vw, 14px); color: #e5fff2;
 }
-.driving-region-detail { max-width: 100%; overflow-wrap: anywhere; font-size: 10px; line-height: 1.2; color: #cbd5e1; }
-.driving-region-balance { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 3px 8px; max-width: 100%; }
-.driving-region-surface { font-size: 10px; line-height: 1; color: #a6b2c4; }
-.driving-region-money { font-family: "HUD Barlow", sans-serif; font-size: clamp(18px, 2.3vw, 24px); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; color: #ffc64c; line-height: 1; white-space: nowrap; }
+.driving-region-detail { max-width: 100%; overflow-wrap: anywhere; font-size: 7px; line-height: 1.2; color: #cbd5e1; }
+.driving-region-balance { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 2.1px 5.6px; max-width: 100%; }
+.driving-region-surface { font-size: 7px; line-height: 1; color: #a6b2c4; }
+.driving-region-money { font-family: "HUD Barlow", sans-serif; font-size: clamp(12.6px, 1.61vw, 16.8px); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; color: #ffc64c; line-height: 1; white-space: nowrap; }
 .driving-region-money > span { font-size: .78em; }
 .driving-alerts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: min(235px,100%); }
 @media (orientation: portrait) {
@@ -617,7 +618,7 @@
   .touch-speedo > div:last-child { display: none; }
   .minimap-button.minimap-compact { width: clamp(90px, 29dvh, 105px); }
   .minimap-footer { font-size: 10px; line-height: 1.1; }
-  .driving-region-status { padding: 4px 7px; }
+  .driving-region-status { padding: 2.8px 4.9px; }
 }
 
 @media (orientation: landscape) and (max-width: 540px) {

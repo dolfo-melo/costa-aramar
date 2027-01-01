@@ -67,7 +67,7 @@ const BUILT_IN_TRACKS: BuiltInTrack[] = [
     id: 'cyber-velocity',
     title: 'Cyber Velocity',
     artist: 'Aramar FM',
-    genre: 'Electro House · SE-100',
+    genre: 'Electro House · SE-200',
     src: '/assets/aistudio/Cyber_Velocity_Audio_5f677462.mp3',
   },
   {

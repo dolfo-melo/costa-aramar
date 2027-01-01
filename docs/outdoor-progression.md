@@ -8,7 +8,7 @@ O mundo já possui 24 outdoors destrutíveis definidos em `SMASH_BILLBOARDS`, co
 | Coleção | Quantidade | Recompensa visual exclusiva sugerida |
 |---|---:|---|
 | Aramar / Autódromo / Aeroporto | 6 | Pintura urbana e adesivos de corrida |
-| São Jerônimo / Morro Jerônimo | 5 | Rodas clássicas |
+| São Jerônimo / Serra do Jerônimo | 5 | Rodas clássicas |
 | Imaculada / Sertão Norte | 5 | Kit de para-choques industrial |
 | Barra dos Mangues / Delta | 5 | Neon em gradiente costeiro |
 | Costa Sudoeste | 3 | Faixas e pintura estilo rally |
