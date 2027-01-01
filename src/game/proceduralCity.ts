@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { getRegionalTerritoryAt } from './regionalTerritories';
+import { STUNT_RAMPS, SMASH_BILLBOARDS } from './stuntsData';
 import type { ProceduralTextureSet } from './textures';
 import {
   CITY_BLOCKS,
   LANDMARKS,
   ROAD_NETWORK,
+  getZoneAt, getClosestRoadDistance, isWaterAt, isBeachSandAt,
+  isInsideAirportApron, isInsideAutodromoComplex, PHOTO_SPOTS, RURAL_HOMESTEADS,
   distToSegment,
   type CityBlock,
   type ZoneType,
@@ -918,6 +922,62 @@ export function generateProceduralCity(
       });
     }
   });
+
+  // Fill selected vacant urban lots of Aramar, retaining waterfronts, parks,
+  // historic buildings and the airfield. Existing materials/batches are reused.
+  const infillLots: Array<{x:number;z:number;w:number;d:number;inside:boolean}> = [];
+  const candidates: Array<{x:number;z:number;inside:boolean;score:number}> = [];
+  for (let z=190;z<955;z+=20) for(let x=-580;x<870;x+=20) {
+    const zone = getZoneAt(x,z);
+    if (zone ? zone.cityId !== 'aramar' || (zone.zone !== 'business' && zone.zone !== 'residential') : getRegionalTerritoryAt(x,z)!=='aramar') continue;
+    const block = findBlockContaining(x,z);
+    if (block && reservedBlocks.has(block.id)) continue;
+    // Leave a proportion of residential courtyards green; favour gaps along streets.
+    if (block && zone?.zone === 'residential' && seeded(x*17+z*23)<.65) continue;
+    const rd = getClosestRoadDistance(x,z);
+    if (rd<12 || rd>49) continue;
+    candidates.push({x,z,inside:Boolean(block),score:(block?1:0)+seeded(x*3.4+z*2.1)});
+  }
+  candidates.sort((a,b)=>a.score-b.score);
+  const cap = isSoftwareGl ? 46 : 70;
+  for (const c of candidates) {
+    if(infillLots.length>=cap) break;
+    const {x,z,inside}=c;
+    const zone=getZoneAt(x,z);
+    const b = 12 + Math.floor(seeded(x+z*1.3)*5);
+    const w=b, d=b+2;
+    const ex=w/2+3.5, ez=d/2+3.5;
+    // Check full footprint, not only center; keep reserved attractions intact.
+    if (colliders.some(p=>p.minX<x+ex+3&&p.maxX>x-ex-3&&p.minZ<z+ez+3&&p.maxZ>z-ez-3)) continue;
+    const corners=[[-ex,-ez],[-ex,ez],[ex,-ez],[ex,ez],[0,0]];
+    if(corners.some(([dx,dz])=>{
+      const tx=x+dx,tz=z+dz;
+      const district=getZoneAt(tx,tz);
+      return (district ? district.cityId!=='aramar' || district.zone==='industrial'||district.zone==='historical' : getRegionalTerritoryAt(tx,tz)!=='aramar') || isWaterAt(tx,tz)||isBeachSandAt(tx,tz)||
+        isInsideAirportApron(tx,tz,15)||isInsideAutodromoComplex(tx,tz)||getClosestRoadDistance(tx,tz)<4;
+    })) continue;
+    if(LANDMARKS.some(l=>Math.hypot(l.pos.x-x,l.pos.z-z)<39 ||
+       (l.structurePos && Math.hypot(l.structurePos.x-x,l.structurePos.z-z)<39)) ||
+       PHOTO_SPOTS.some(p=>Math.hypot(p.pos.x-x,p.pos.z-z)<24) ||
+       RURAL_HOMESTEADS.some(h=>Math.hypot(h.x-x,h.z-z)<23) ||
+       STUNT_RAMPS.some(r=>Math.hypot(r.x-x,r.z-z)<r.targetDist+25) ||
+       SMASH_BILLBOARDS.some(b=>Math.hypot(b.x-x,b.z-z)<24)) continue;
+    if(infillLots.some(p=>Math.hypot(p.x-x,p.z-z)<25)) continue;
+    if(!inside){
+      batcher.setGroupTransform(x,0,z);
+      addBox(0,.075,0,w+5,.15,d+5,sidewalkMat);
+    }
+    const kind=zone?.zone==='business' && infillLots.length%7===0?'high':
+      (!zone || zone.zone==='residential') && infillLots.length%3===0?'low':'mid';
+    spawnBusinessBuilding(x,z,w,d,0,globalIdx++,kind);
+    // Preserve existing trees except where they would intersect a new building.
+    for(let i=yardTrees.length-1;i>=0;i--) {
+      const t=yardTrees[i];
+      if(Math.abs(x-t.x)<ex+2&&Math.abs(z-t.z)<ez+2) yardTrees.splice(i,1);
+    }
+    infillLots.push({x,z,w,d,inside});
+  }
+  worldGroup.userData.aramarInfillLots=infillLots;
 
   // Flush all batched city geometry into ~25 ultra-fast InstancedMesh draw calls!
   batcher.flush(worldGroup, isSoftwareGl);

@@ -1429,6 +1429,19 @@ const PRIMARY_ROADS: RawRoadDef[] = [
     surface: 'asphalt',
     tier: 'primary',
   },
+  {
+    id: 'terminal-barra',
+    name: 'Acesso ao Terminal Portuário da Barra',
+    points: [
+      { x: 1245, z: -245 },
+      { x: 1265, z: -224 },
+      { x: 1300, z: -224 },
+    ],
+    width: 10,
+    closed: false,
+    surface: 'asphalt',
+    tier: 'primary',
+  },
   // Reconnect isolated SW block (bm-blk-0-3) across SE-200 to the rest of Barra dos Mangues
   {
     id: 'acesso-barra-ligacao-bm3',
@@ -2609,6 +2622,13 @@ export function isBeachSandAt(x: number, z: number): boolean {
   return false;
 }
 
+/** Landside terminal: the fishing pier beyond the coastline remains scenery. */
+export const BARRA_TERMINAL = { minX: 1259, maxX: 1305, minZ: -244, maxZ: -204 } as const;
+export function isBarraTerminalAt(x: number, z: number): boolean {
+  return x >= BARRA_TERMINAL.minX && x <= BARRA_TERMINAL.maxX &&
+    z >= BARRA_TERMINAL.minZ && z <= BARRA_TERMINAL.maxZ && !isWaterAt(x, z);
+}
+
 export function getSurfaceAt(x: number, z: number): 'asphalt' | 'highway' | 'cobble' | 'runway' | 'racetrack' | 'dirt' | 'grass' | 'sand' {
   const key = `${Math.floor(x / CELL_SIZE)},${Math.floor(z / CELL_SIZE)}`;
   const bucket = roadSpatialMap.get(key);
@@ -2620,6 +2640,7 @@ export function getSurfaceAt(x: number, z: number): 'asphalt' | 'highway' | 'cob
       }
     }
   }
+  if (isBarraTerminalAt(x, z)) return 'asphalt';
   if (isBeachSandAt(x, z)) return 'sand';
   return 'grass';
 }

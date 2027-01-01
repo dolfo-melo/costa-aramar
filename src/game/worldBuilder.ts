@@ -1,3 +1,4 @@
+import { buildBarraCoast } from './coastalDevelopment';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { generateProceduralCity, makeCircleCollider, makeObbCollider, type ColliderBox } from './proceduralCity';
@@ -1565,6 +1566,8 @@ export function buildCostaDeAramarWorld(
     }
   }
 
+  const isCoastalPropArea = buildBarraCoast(worldGroup, colliders, track, lowDetail);
+
   // ==================== 6. INSTANCED TREES, BOULDERS & MORRO FORESTS ====================
   const regularTrees: Array<{ x: number; y: number; z: number; s: number }> = [];
   const palmTrees: Array<{ x: number; y: number; z: number; s: number }> = [];
@@ -1574,8 +1577,10 @@ export function buildCostaDeAramarWorld(
     return x - Math.floor(x);
   };
 
+  const infillLots = worldGroup.userData.aramarInfillLots as Array<{x:number; z:number; w:number; d:number}>;
   const isClearForTree = (tx: number, tz: number, minRoadDist = 11.5): boolean => {
-    if (isWaterAt(tx, tz) || getZoneAt(tx, tz) || isInsideAutodromoComplex(tx, tz)) return false;
+    if (infillLots.some(l=>Math.abs(l.x-tx)<l.w/2+6&&Math.abs(l.z-tz)<l.d/2+6)) return false;
+    if (isCoastalPropArea(tx, tz) || isWaterAt(tx, tz) || getZoneAt(tx, tz) || isInsideAutodromoComplex(tx, tz)) return false;
     if (getClosestRoadDistance(tx, tz) < minRoadDist) return false;
     for (let k = 0; k < RURAL_HOMESTEADS.length; k++) {
       if (Math.hypot(tx - RURAL_HOMESTEADS[k].x, tz - RURAL_HOMESTEADS[k].z) < 11.0) return false;

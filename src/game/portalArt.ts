@@ -78,7 +78,10 @@ export function createPortalArtMaterial(
   tex.anisotropy = 4;
   return track(new THREE.MeshBasicMaterial({
     map: tex,
-    alphaTest: .1,
+    alphaTest: .2,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
     toneMapped: false,
   }));
 }

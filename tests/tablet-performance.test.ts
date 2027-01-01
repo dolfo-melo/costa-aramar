@@ -117,6 +117,9 @@ test('toggled rear camera reverses the view, second toggle restores chase mode w
     paused:false,keys:new Set(),px:20,pz:30,pHeading:Math.PI/2,pSpeed:30,camGroundY:0,
     pGroundY:0,camHeading:Math.PI/2,camShake:0,simTime:0,isBoosting:false,isDrifting:false,
     takedownTimer:0,crashTimer:0});
+  const root = new THREE.Group();
+  root.position.set(e.px,0,e.pz); root.rotation.y=e.pHeading;
+  e.playerRig={root};
   const stats=computeEffectiveStats(VEHICLES[0],createDefaultConfig(VEHICLES[0]));
   e.setRearView(true);
   e.updateCamera(.033,stats);
@@ -487,6 +490,15 @@ test('complete tablet world builds 13 portals, 26 correctly facing art meshes an
   let world: ReturnType<typeof buildCostaDeAramarWorld> | undefined;
   try {
     world = buildCostaDeAramarWorld(new Proxy({}, {get:()=>tex}) as ProceduralTextureSet, true,true,true);
+    const port = world.worldGroup.getObjectByName('barra_port_terminal')!;
+    const reserve = world.worldGroup.getObjectByName('barra_mangrove_reserve')!;
+    const lots = world.worldGroup.userData.aramarInfillLots as Array<{x:number;z:number;w:number;d:number;inside:boolean}>;
+    assert(port.children.length > 0 && port.children.every(c=>c instanceof THREE.InstancedMesh));
+    assert(reserve.userData.treeCount >= 60 && reserve.userData.treeCount <= 92);
+    assert(reserve.children.length <= 3);
+    assert(lots.length >= 20 && lots.length <= 46, `Aramar infill: ${lots.length}`);
+    assert(lots.some(l=>!l.inside));
+    console.log('Aramar infill:', lots.length, 'mangrove:', reserve.userData.treeCount);
     const portals = world.worldGroup.getObjectByName('city_portals')!;
     assert.equal(portals.children.length, 13);
     finish();
@@ -499,6 +511,8 @@ test('complete tablet world builds 13 portals, 26 correctly facing art meshes an
       assert.equal(portal.children.filter(c=>c instanceof THREE.Light).length,0);
       for (const face of faces) {
         assert(face.visible);
+        assert(Math.abs(face.position.z) >= .51);
+        assert((face.material as THREE.MeshBasicMaterial).polygonOffset);
         const geo = face.geometry as THREE.PlaneGeometry;
         assert(face.position.y-geo.parameters.height*face.scale.y/2 >= PORTAL_CLEARANCE-1e-6);
         materials.add(face.material as THREE.Material); geometries.add(face.geometry);
@@ -591,4 +605,40 @@ test('minimap backing resolution doubles without changing logical projection and
   const source = readFileSync(new URL('../src/components/Minimap.tsx',import.meta.url),'utf8');
   assert(source.includes('ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)'));
   assert(source.includes('minimapVisibleCrop(staticMap.width, staticMap.height'));
+});
+
+import { VehicleMotion, VEHICLE_STEP, MAX_FRAME_DELTA } from '../src/game/vehicleMotion';
+import { isBarraTerminalAt, getSurfaceAt } from '../src/game/worldLayout';
+
+test('interpolation follows shortest yaw, restores the authoritative transform and does not smear teleports', () => {
+  const root=new THREE.Group();
+  const motion=new VehicleMotion();
+  root.position.set(0,0,0);
+  root.rotation.y=Math.PI-.1;
+  motion.before(root);
+  root.position.set(2,1,4);
+  root.rotation.y=-Math.PI+.1;
+  motion.after(root);
+  motion.apply(root,.5);
+  assert.deepEqual(root.position.toArray(),[1,.5,2]);
+  assert(Math.abs(root.rotation.y-Math.PI)<1e-6);
+  motion.restore();
+  assert.deepEqual(root.position.toArray(),[2,1,4]);
+  assert.equal(root.rotation.y,-Math.PI+.1);
+  root.position.x=25;
+  motion.apply(root,.5);
+  assert.equal(root.position.x,25);
+  motion.before(root); root.position.x=200; motion.after(root);
+  motion.apply(root,0); assert.equal(root.position.x,200);
+  motion.reset();
+  assert.equal(MAX_FRAME_DELTA, VEHICLE_STEP*6);
+});
+
+test('new port access is dry and physically traversable; apron uses asphalt', () => {
+  const road=ROAD_NETWORK.find(r=>r.id==='terminal-barra')!;
+  assert(road && road.surface==='asphalt');
+  assert(road.smoothPoints.every(p=>!isWaterAt(p.x,p.z)));
+  assert(isBarraTerminalAt(1281,-224));
+  assert.equal(getSurfaceAt(1281,-215),'asphalt');
+  assert(!isBarraTerminalAt(1350,-224));
 });
