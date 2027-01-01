@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { createPortalArtMaterial, createPortalPlateGeometry, portalPlateAspect, type PortalSide } from './portalArt';
 import { makeCircleCollider, type ColliderBox } from './proceduralCity';
 import {
   CITIES,
   ROAD_NETWORK,
   getClosestRoadPose,
+  getNearestRoadInfo,
+  type RoadSegment,
   getTerrainHeightAt,
   isWaterAt,
   type CityZone,
@@ -18,7 +21,7 @@ export interface RoadSignageOptions {
   windowGlowMats?: THREE.MeshStandardMaterial[];
 }
 
-interface PortalPlacement {
+export interface PortalPlacement {
   cityId: CityZone['id'];
   roadId: string;
   /** Fraction (0..1) along the road segment, or 'start'/'end' hint */
@@ -50,72 +53,14 @@ interface SignPlacement {
   height?: number;
 }
 
-const CITY_PORTAL_STYLES: Record<
-  CityZone['id'],
-  {
-    boardBg: string;
-    boardBorder: string;
-    accentHex: string;
-    accentNum: number;
-    pillarColor: number;
-    baseColor: number;
-    roofColor: number;
-    emissive: number;
-    emissiveIntensity: number;
-    routeLabel: string;
-  }
-> = {
-  aramar: {
-    boardBg: '#0f1b2d',
-    boardBorder: '#f59e0b',
-    accentHex: '#fbbf24',
-    accentNum: 0xf59e0b,
-    pillarColor: 0xdbe2ea,
-    baseColor: 0x334155,
-    roofColor: 0x1e293b,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.72,
-    routeLabel: 'SE-100 · SE-200',
-  },
-  'sao-jeronimo': {
-    boardBg: '#2c1810',
-    boardBorder: '#f59e0b',
-    accentHex: '#fcd34d',
-    accentNum: 0xd97706,
-    pillarColor: 0xefe3ce,
-    baseColor: 0x78716c,
-    roofColor: 0x9a3d24,
-    emissive: 0xfbbf24,
-    emissiveIntensity: 0.55,
-    routeLabel: 'SE-065 · CENTRO HISTÓRICO',
-  },
-  imaculada: {
-    boardBg: '#1c152e',
-    boardBorder: '#c084fc',
-    accentHex: '#d8b4fe',
-    accentNum: 0xa855f7,
-    pillarColor: 0x475569,
-    baseColor: 0x1f2937,
-    roofColor: 0x312e81,
-    emissive: 0xa855f7,
-    emissiveIntensity: 0.78,
-    routeLabel: 'SE-100 · POLO INDUSTRIAL',
-  },
-  'barra-mangues': {
-    boardBg: '#092723',
-    boardBorder: '#34d399',
-    accentHex: '#6ee7b7',
-    accentNum: 0x10b981,
-    pillarColor: 0xede6d6,
-    baseColor: 0x4d5d5b,
-    roofColor: 0x0f766e,
-    emissive: 0x10b981,
-    emissiveIntensity: 0.65,
-    routeLabel: 'SE-100 · ORLA LESTE',
-  },
-};
+const CITY_PORTAL_STYLES = {
+  aramar: { boardBg: '#0f1b2d', boardBorder: '#f59e0b', accentHex: '#fbbf24' },
+  'sao-jeronimo': { boardBg: '#2c1810', boardBorder: '#f59e0b', accentHex: '#fcd34d' },
+  imaculada: { boardBg: '#1c152e', boardBorder: '#c084fc', accentHex: '#d8b4fe' },
+  'barra-mangues': { boardBg: '#092723', boardBorder: '#34d399', accentHex: '#6ee7b7' },
+} as const;
 
-const PORTAL_PLACEMENTS: PortalPlacement[] = [
+export const PORTAL_PLACEMENTS: PortalPlacement[] = [
   // Aramar (3 primary bridge entries + south SE-200 entry)
   { cityId: 'aramar', roadId: 'ponte-aramar-jeronimo', t: 0.08, enteringForward: false, exitRoute: 'SÃO JERÔNIMO' },
   { cityId: 'aramar', roadId: 'ponte-aramar-imaculada', t: 0.08, enteringForward: false, exitRoute: 'IMACULADA' },
@@ -309,6 +254,68 @@ function samplePolylineAtT(pts: Vec2[], t: number): { pos: Vec2; dir: Vec2 } {
   return { pos: pts[0], dir: { x: 0, z: 1 } };
 }
 
+const PORTAL_POST_RADIUS = 1.1;
+export const PORTAL_CLEARANCE = 6.4;
+
+export interface PortalPose {
+  pos: Vec2;
+  dir: Vec2;
+  yaw: number;
+  spanHalf: number;
+  groundY: number;
+  posts: readonly Vec2[];
+}
+
+/** Keep columns off the road and on dry ground, accounting for surroundings.
+ * Try the original placement first, then nearby positions along the same road. */
+export function resolvePortalPose(cfg: PortalPlacement, road: RoadSegment, colliders: readonly ColliderBox[] = []): PortalPose | null {
+  const inward = cfg.enteringForward ? 1 : -1;
+  const shifts = [0];
+  for (let i = 1; i <= 18; i++) shifts.push(i * .025 * inward, -i * .025 * inward);
+  const margins = cfg.roadId === 'acesso-imaculada-norte' ? [3.4, 4.5, 5.8, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27] : [3.4, 4.5, 5.8, 7];
+  for (const margin of margins) {
+    for (const shift of shifts) {
+      const t = Math.max(.015, Math.min(.985, cfg.t + shift));
+      const { pos, dir } = samplePolylineAtT(road.smoothPoints, t);
+      const spanHalf = road.width * .5 + margin;
+      const yaw = Math.atan2(-dir.x * inward, -dir.z * inward);
+      const posts = [-1, 1].map(side => ({
+        x: pos.x + Math.cos(yaw) * spanHalf * side,
+        z: pos.z - Math.sin(yaw) * spanHalf * side,
+      }));
+      const clear = posts.every(p => {
+        if (getNearestRoadInfo(p.x, p.z).dist < PORTAL_POST_RADIUS + .25) return false;
+        for (const ox of [-1.2, 0, 1.2]) for (const oz of [-1.2, 0, 1.2]) {
+          if (isWaterAt(p.x + ox, p.z + oz)) return false;
+        }
+        return !colliders.some(c => c.maxX > p.x - PORTAL_POST_RADIUS && c.minX < p.x + PORTAL_POST_RADIUS &&
+          c.maxZ > p.z - PORTAL_POST_RADIUS && c.minZ < p.z + PORTAL_POST_RADIUS);
+      });
+      if (clear) return { pos, dir, yaw, spanHalf, posts, groundY: Math.max(0, getTerrainHeightAt(pos.x, pos.z)) };
+    }
+  }
+  return null;
+}
+
+function createHazardTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#d7a021';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#252322';
+  for (let x = -128; x < 256; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 128); ctx.lineTo(x + 24, 128);
+    ctx.lineTo(x + 152, 0); ctx.lineTo(x + 128, 0);
+    ctx.closePath(); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function formatDistFrom(x: number, z: number, tx: number, tz: number): string {
   const d = Math.hypot(tx - x, tz - z);
   if (d >= 1000) return `${(d / 1000).toFixed(1)} km`;
@@ -332,13 +339,6 @@ export function buildRoadSignageAndPortals({
       metalness: 0.72,
     })
   );
-  const darkSteelMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.52,
-      metalness: 0.65,
-    })
-  );
   const signBackMat = track(
     new THREE.MeshStandardMaterial({
       color: 0x64748b,
@@ -351,240 +351,153 @@ export function buildRoadSignageAndPortals({
   const portalGroup = new THREE.Group();
   portalGroup.name = 'city_portals';
 
-  const portalBoardCache = new Map<string, THREE.MeshStandardMaterial>();
-  const getPortalBoardMat = (
-    kicker: string,
-    title: string,
-    subtitle: string,
-    bg: string,
-    border: string,
-    accent: string
-  ) => {
-    const key = `${kicker}|${title}|${subtitle}|${bg}|${border}`;
-    const existing = portalBoardCache.get(key);
-    if (existing) return existing;
-    const tex = track(createPortalBoardTexture(kicker, title, subtitle, bg, border, accent));
-    const mat = track(
-      new THREE.MeshStandardMaterial({
-        map: tex,
-        roughness: 0.35,
-        metalness: 0.12,
-        emissive: new THREE.Color(0xffffff),
-        emissiveMap: tex,
-        emissiveIntensity: 0.22,
-      })
-    );
-    windowGlowMats?.push(mat);
-    portalBoardCache.set(key, mat);
+  // All portals share one artwork atlas, 8 UV geometries, one unit box and
+  // four common construction materials. No new real-time lights or shadows.
+  const plateMeshes: THREE.Mesh[] = [];
+  const fallbackRequests: Array<() => void> = [];
+  let atlasState: 'loading' | 'ready' | 'failed' = 'loading';
+  const artMat = createPortalArtMaterial(track, () => {
+    atlasState = 'ready';
+    for (const mesh of plateMeshes) mesh.visible = true;
+    fallbackRequests.length = 0;
+  }, () => {
+    atlasState = 'failed';
+    for (const createFallback of fallbackRequests) createFallback();
+    fallbackRequests.length = 0;
+  });
+  const plateGeometries = new Map<string, THREE.PlaneGeometry>();
+  const getPlateGeometry = (city: CityZone['id'], side: PortalSide) => {
+    const key = `${city}:${side}`;
+    let geo = plateGeometries.get(key);
+    if (!geo) { geo = track(createPortalPlateGeometry(city, side)); plateGeometries.set(key, geo); }
+    return geo;
+  };
+
+  const boxGeo = track(new THREE.BoxGeometry(1, 1, 1));
+  const portalSteel = track(new THREE.MeshStandardMaterial({ color: 0x514c46, roughness: .7, metalness: .48 }));
+  const hazardMat = track(new THREE.MeshStandardMaterial({
+    map: track(createHazardTexture()), roughness: .72, metalness: .14,
+    emissive: 0x8b6522, emissiveIntensity: .13,
+  }));
+  const footingMat = track(new THREE.MeshStandardMaterial({ color: 0x77736b, roughness: .86 }));
+  const lampMat = track(new THREE.MeshStandardMaterial({
+    color: 0xffc25c, emissive: 0xffa72f, emissiveIntensity: .7, roughness: .32,
+  }));
+  neonAccentMats?.push(lampMat);
+
+  const fallbackCache = new Map<string, THREE.MeshStandardMaterial>();
+  const fallbackMaterial = (cfg: PortalPlacement, city: CityZone, side: PortalSide) => {
+    const key = `${cfg.cityId}:${side}`;
+    let mat = fallbackCache.get(key);
+    if (!mat) {
+      const style = CITY_PORTAL_STYLES[cfg.cityId];
+      const tex = track(createPortalBoardTexture(
+        side === 'entry' ? 'SEJA BEM-VINDO A' : 'VOLTE SEMPRE A', city.name, city.subtitle,
+        style.boardBg, style.boardBorder, style.accentHex));
+      mat = track(new THREE.MeshStandardMaterial({ map: tex, roughness: .55, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .65 }));
+      fallbackCache.set(key, mat);
+    }
     return mat;
   };
 
-  PORTAL_PLACEMENTS.forEach((cfg) => {
+  PORTAL_PLACEMENTS.forEach(cfg => {
     const city = cityById.get(cfg.cityId);
     const road = roadById.get(cfg.roadId);
     if (!city || !road) return;
-
-    const style = CITY_PORTAL_STYLES[cfg.cityId];
-    let t = cfg.t;
-    let sample = samplePolylineAtT(road.smoothPoints, t);
-
-    // Ensure pillars land cleanly on dry terrain (nudge inward toward city if bridge end is over water)
-    const spanHalf = road.width * 0.5 + 3.4;
-    const checkDry = (pt: Vec2, dir: Vec2) => {
-      const rx = -dir.z;
-      const rz = dir.x;
-      return (
-        !isWaterAt(pt.x + rx * spanHalf, pt.z + rz * spanHalf) &&
-        !isWaterAt(pt.x - rx * spanHalf, pt.z - rz * spanHalf)
-      );
-    };
-
-    const stepDir = cfg.enteringForward ? 0.04 : -0.04;
-    let attempts = 0;
-    while (!checkDry(sample.pos, sample.dir) && attempts < 10) {
-      t = Math.max(0.02, Math.min(0.98, t + stepDir));
-      sample = samplePolylineAtT(road.smoothPoints, t);
-      attempts++;
+    const pose = resolvePortalPose(cfg, road, colliders);
+    if (!pose) {
+      console.warn('No safe portal position for', cfg.cityId, cfg.roadId);
+      return;
     }
-
-    // Travel vector entering the city
-    const tx = cfg.enteringForward ? sample.dir.x : -sample.dir.x;
-    const tz = cfg.enteringForward ? sample.dir.z : -sample.dir.z;
-
-    const groundY = Math.max(
-      0,
-      getTerrainHeightAt(sample.pos.x, sample.pos.z)
-    );
+    const { pos, yaw, spanHalf, groundY, posts } = pose;
     const group = new THREE.Group();
-    group.position.set(sample.pos.x, groundY, sample.pos.z);
-    // Local +Z points toward oncoming drivers entering the city (-tx, -tz)
-    group.rotation.y = Math.atan2(-tx, -tz);
+    group.name = `portal_${cfg.cityId}_${cfg.roadId}`;
+    group.position.set(pos.x, groundY, pos.z);
+    group.rotation.y = yaw;
+    const boardW = 2 * spanHalf - 1.8;
+    const boardH = Math.max(boardW / portalPlateAspect(cfg.cityId, 'entry'), boardW / portalPlateAspect(cfg.cityId, 'exit'));
+    const topY = PORTAL_CLEARANCE + boardH;
+    const centerY = PORTAL_CLEARANCE + boardH / 2;
+    const boardDepth = .72;
 
-    const beamClearance = 7.4;
-    const beamH = 2.65;
-    const boardW = Math.min(18.5, road.width + 2.8);
-    const boardH = 2.95;
-    const pillarH = beamClearance + beamH + 0.5;
-    const totalSpan = spanHalf * 2;
-
-    const pillarMat = track(
-      new THREE.MeshStandardMaterial({
-        color: style.pillarColor,
-        roughness: cfg.cityId === 'imaculada' ? 0.45 : 0.72,
-        metalness: cfg.cityId === 'imaculada' ? 0.62 : 0.14,
-      })
-    );
-    const baseMat = track(
-      new THREE.MeshStandardMaterial({
-        color: style.baseColor,
-        roughness: 0.78,
-        metalness: 0.25,
-      })
-    );
-    const roofMat = track(
-      new THREE.MeshStandardMaterial({
-        color: style.roofColor,
-        roughness: cfg.cityId === 'sao-jeronimo' ? 0.72 : 0.38,
-        metalness: cfg.cityId === 'sao-jeronimo' ? 0.1 : 0.48,
-      })
-    );
-    const accentMat = track(
-      new THREE.MeshStandardMaterial({
-        color: style.accentNum,
-        emissive: style.emissive,
-        emissiveIntensity: style.emissiveIntensity,
-        roughness: 0.28,
-        metalness: 0.35,
-      })
-    );
-    neonAccentMats?.push(accentMat);
-
-    // Side piers + concrete safety bases
-    const pierW = cfg.cityId === 'sao-jeronimo' ? 1.55 : 1.3;
-    const pierD = cfg.cityId === 'sao-jeronimo' ? 1.7 : 1.45;
-    const baseGeo = track(new THREE.BoxGeometry(pierW + 0.7, 1.35, pierD + 0.7));
-    const pierGeo = track(new THREE.BoxGeometry(pierW, pillarH, pierD));
-    const capGeo = track(new THREE.BoxGeometry(pierW + 0.55, 0.42, pierD + 0.55));
-
-    [-spanHalf, spanHalf].forEach((sideX) => {
-      const base = new THREE.Mesh(baseGeo, baseMat);
-      base.position.set(sideX, 0.65, 0);
-      group.add(base);
-
-      const pier = new THREE.Mesh(pierGeo, pillarMat);
-      pier.position.set(sideX, pillarH * 0.5, 0);
-      pier.castShadow = true;
-      pier.receiveShadow = true;
-      group.add(pier);
-
-      const cap = new THREE.Mesh(capGeo, accentMat);
-      cap.position.set(sideX, pillarH + 0.15, 0);
-      group.add(cap);
-
-      // Register world-space circle collider for each pier (outside lane!)
-      const cosY = Math.cos(group.rotation.y);
-      const sinY = Math.sin(group.rotation.y);
-      const wx = sample.pos.x + sideX * cosY;
-      const wz = sample.pos.z - sideX * sinY;
-      colliders.push(makeCircleCollider(wx, wz, Math.max(pierW, pierD) * 0.7));
+    // Batch each repeated 3D component by material. This leaves only four
+    // instanced construction draws plus two textured faces per portal.
+    const batches = new Map<THREE.Material, THREE.Matrix4[]>();
+    const dummy = new THREE.Object3D();
+    const box = (mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, rz = 0, rx = 0) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(rx, 0, rz);
+      dummy.scale.set(w, h, d);
+      dummy.updateMatrix();
+      const matrices = batches.get(mat) ?? [];
+      matrices.push(dummy.matrix.clone());
+      batches.set(mat, matrices);
+    };
+    const brace = (ax: number, ay: number, bx: number, by: number, z: number) => {
+      const dx = bx - ax, dy = by - ay;
+      box(portalSteel, (ax + bx) / 2, (ay + by) / 2, z, .18, Math.hypot(dx, dy), .18, -Math.atan2(dx, dy));
+    };
+    // Physical upright supports; individual footing levels follow the terrain.
+    [-1, 1].forEach((side, i) => {
+      const x = spanHalf * side;
+      const foot = Math.max(0, getTerrainHeightAt(posts[i].x, posts[i].z)) - groundY;
+      box(footingMat, x, foot + .34, 0, 2.0, .68, 1.85);
+      box(hazardMat, x, foot + 1.47, 0, 1.56, 1.72, 1.50);
+      const columnBottom = foot + 2.15;
+      if (topY > columnBottom) box(portalSteel, x, (topY + columnBottom) / 2, 0, .82, topY - columnBottom, .82);
+      // Cross braces at the upper corners like the reference steel truss.
+      const innerX = x - side * 1.20;
+      const baseY = PORTAL_CLEARANCE + .22;
+      for (const z of [-.37, .37]) {
+        brace(x, baseY, innerX, topY - .20, z);
+        brace(innerX, baseY, x, topY - .20, z);
+      }
+      colliders.push(makeCircleCollider(posts[i].x, posts[i].z, PORTAL_POST_RADIUS));
     });
 
-    // Main cross-beam frame
-    const beamGeo = track(new THREE.BoxGeometry(totalSpan + pierW, beamH, 1.35));
-    const beam = new THREE.Mesh(beamGeo, roofMat);
-    beam.position.set(0, beamClearance + beamH * 0.5, 0);
-    beam.castShadow = true;
-    beam.receiveShadow = true;
-    group.add(beam);
-
-    // Subtle illuminated accent bar underneath beam
-    const stripGeo = track(new THREE.BoxGeometry(totalSpan - 0.6, 0.18, 1.5));
-    const lowerStrip = new THREE.Mesh(stripGeo, accentMat);
-    lowerStrip.position.set(0, beamClearance + 0.08, 0);
-    group.add(lowerStrip);
-
-    // Distinct architectural crown per city
-    if (cfg.cityId === 'sao-jeronimo') {
-      // Colonial pitched terracotta tile roof over lintel
-      const roofW = totalSpan + pierW + 1.4;
-      const crownGeo = track(new THREE.BoxGeometry(roofW, 0.9, 2.35));
-      const crown = new THREE.Mesh(crownGeo, roofMat);
-      crown.position.set(0, beamClearance + beamH + 0.45, 0);
-      group.add(crown);
-
-      const ridgeGeo = track(new THREE.ConeGeometry(1.4, roofW, 4));
-      ridgeGeo.rotateZ(Math.PI / 2);
-      ridgeGeo.rotateX(Math.PI / 4);
-      const ridge = new THREE.Mesh(ridgeGeo, roofMat);
-      ridge.scale.set(1, 0.68, 1.05);
-      ridge.position.set(0, beamClearance + beamH + 1.15, 0);
-      group.add(ridge);
-    } else if (cfg.cityId === 'barra-mangues') {
-      // Sweeping coastal emerald arch crown
-      const archGeo = track(new THREE.TorusGeometry(totalSpan * 0.51, 0.42, 8, 28, Math.PI));
-      const arch = new THREE.Mesh(archGeo, accentMat);
-      arch.position.set(0, beamClearance + beamH * 0.85, 0);
-      arch.scale.set(1, 0.28, 1.2);
-      group.add(arch);
-    } else if (cfg.cityId === 'imaculada') {
-      // Industrial truss top chord & vertical bracing struts
-      const chordGeo = track(new THREE.BoxGeometry(totalSpan + pierW + 0.6, 0.36, 1.55));
-      const chord = new THREE.Mesh(chordGeo, darkSteelMat);
-      chord.position.set(0, beamClearance + beamH + 1.35, 0);
-      group.add(chord);
-
-      const strutGeo = track(new THREE.BoxGeometry(0.24, 1.35, 0.24));
-      const struts = 7;
-      for (let i = 0; i < struts; i++) {
-        const sx = -totalSpan * 0.44 + (i / (struts - 1)) * (totalSpan * 0.88);
-        const st = new THREE.Mesh(strutGeo, accentMat);
-        st.position.set(sx, beamClearance + beamH + 0.68, 0.56);
-        group.add(st);
-        const stBack = new THREE.Mesh(strutGeo, accentMat);
-        stBack.position.set(sx, beamClearance + beamH + 0.68, -0.56);
-        group.add(stBack);
+    // Flat steel backing, rugged edge frame and a top chord.
+    box(portalSteel, 0, centerY, 0, boardW + .14, boardH + .1, boardDepth);
+    box(portalSteel, 0, topY + .12, 0, 2 * spanHalf + .9, .3, .94);
+    // Three warm LED housings on each face. Emissive lenses do not create a
+    // point-light pool or a shadow-map pass; the sign itself is always legible.
+    for (const side of [-1, 1]) {
+      for (const u of [-.34, 0, .34]) {
+        const x = boardW * u;
+        box(portalSteel, x, topY + .51, side * .45, .96, .57, .76, 0, side * .20);
+        box(lampMat, x, topY + .38, side * .84, .74, .16, .08, 0, side * .20);
       }
-    } else {
-      // Aramar: Sleek dual golden coastal arch fins
-      const finGeo = track(new THREE.BoxGeometry(totalSpan + pierW + 1.1, 0.44, 1.8));
-      const fin = new THREE.Mesh(finGeo, accentMat);
-      fin.position.set(0, beamClearance + beamH + 0.42, 0);
-      group.add(fin);
-
-      const peakGeo = track(new THREE.BoxGeometry(totalSpan * 0.54, 0.62, 1.6));
-      const peak = new THREE.Mesh(peakGeo, roofMat);
-      peak.position.set(0, beamClearance + beamH + 0.95, 0);
-      group.add(peak);
+    }
+    for (const [mat, matrices] of batches) {
+      const mesh = new THREE.InstancedMesh(boxGeo, mat, matrices.length);
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      track(mesh);
+      group.add(mesh);
     }
 
-    // Front signboard (entering city: "BEM-VINDO A")
-    const boardGeo = track(new THREE.PlaneGeometry(boardW, boardH));
-    const welcomeMat = getPortalBoardMat(
-      'BEM-VINDO A',
-      city.name,
-      city.subtitle,
-      style.boardBg,
-      style.boardBorder,
-      style.accentHex
-    );
-    const frontBoard = new THREE.Mesh(boardGeo, welcomeMat);
-    frontBoard.position.set(0, beamClearance + beamH * 0.5, 0.72);
-    group.add(frontBoard);
-
-    // Rear signboard (exiting city: "BOA VIAGEM")
-    const exitMat = getPortalBoardMat(
-      'OBRIGADO PELA VISITA · BOA VIAGEM',
-      city.name,
-      `SAÍDA PARA: ${cfg.exitRoute}`,
-      style.boardBg,
-      style.boardBorder,
-      style.accentHex
-    );
-    const backBoard = new THREE.Mesh(boardGeo, exitMat);
-    backBoard.rotation.y = Math.PI;
-    backBoard.position.set(0, beamClearance + beamH * 0.5, -0.72);
-    group.add(backBoard);
-
+    // Facing front is the entry face; the opposite mesh uses its own exit UV
+    // crop and a 180° rotation (never a mirrored welcome sign).
+    for (const side of ['entry', 'exit'] as const) {
+      const sign = new THREE.Mesh(getPlateGeometry(cfg.cityId, side), artMat);
+      sign.name = `portal_${side}_${cfg.cityId}`;
+      const faceDir = side === 'entry' ? 1 : -1;
+      sign.position.set(0, centerY, faceDir * (boardDepth / 2 + .025));
+      sign.rotation.y = side === 'entry' ? 0 : Math.PI;
+      sign.scale.setScalar(boardW);
+      sign.visible = atlasState === 'ready';
+      group.add(sign);
+      plateMeshes.push(sign);
+      const createFallback = () => {
+        const geo = track(new THREE.PlaneGeometry(boardW, boardH));
+        const fallback = new THREE.Mesh(geo, fallbackMaterial(cfg, city, side));
+        fallback.position.copy(sign.position);
+        fallback.rotation.copy(sign.rotation);
+        group.add(fallback);
+      };
+      if (atlasState === 'failed') createFallback();
+      else if (atlasState === 'loading') fallbackRequests.push(createFallback);
+    }
     portalGroup.add(group);
   });
 
